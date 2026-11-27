@@ -121,13 +121,54 @@ export function billboardCircle(ctx, cam, x, y, z, radiusM, color) {
   return p;
 }
 
+// Mix two colours by t (0 = a, 1 = b). Accepts '#rrggbb' or the 'rgb(r,g,b)'
+// this function itself returns, so mixes can nest.
+function toRGB(c) {
+  if (c[0] === '#') {
+    const p = parseInt(c.slice(1), 16);
+    return [(p >> 16) & 255, (p >> 8) & 255, p & 255];
+  }
+  const m = c.match(/(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+  return m ? [+m[1], +m[2], +m[3]] : [0, 0, 0];
+}
+export function mixHex(a, b, t) {
+  const [ar, ag, ab] = toRGB(a);
+  const [br, bg, bb] = toRGB(b);
+  return `rgb(${Math.round(ar + (br - ar) * t)},${Math.round(ag + (bg - ag) * t)},${Math.round(ab + (bb - ab) * t)})`;
+}
+
+// Deterministic 0..1 hash of an integer (stones, tufts, weathered planks).
+export function hash1(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
 // A flat shadow ellipse on the ground under a world point.
 export function groundShadow(ctx, cam, x, z, rxM, rzM, alpha) {
-  const p = project(cam, x, 0, z);
+  groundShadowOffset(ctx, cam, x, z, rxM, rzM, alpha, 0, 0);
+}
+
+// The same shadow, shifted by the sun: dxM lateral metres (negative = the
+// shadow falls left, sun on the right) and dzM metres along the road
+// (negative = toward the camera). Long shadows at dusk, short ones at noon.
+export function groundShadowOffset(ctx, cam, x, z, rxM, rzM, alpha, dxM, dzM) {
+  const p = project(cam, x + dxM, 0, z + dzM);
   if (!p) return;
-  ctx.fillStyle = `rgba(0,0,0,${clamp(alpha, 0, 0.45)})`;
+  ctx.fillStyle = `rgba(20,12,4,${clamp(alpha, 0, 0.45)})`;
   ctx.beginPath();
   ctx.ellipse(p.sx, p.sy, Math.max(0.5, rxM * p.s), Math.max(0.5, rzM * p.s * 0.35), 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// A soft radial glow in screen space (sun halo, oven fire light).
+// rgb is "r,g,b", e.g. "255,200,80".
+export function radialGlow(ctx, x, y, r, rgb, alpha) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${alpha})`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
 }
 

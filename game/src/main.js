@@ -35,15 +35,14 @@ function frame(now) {
   }
 }
 
-// Keyboard: lanes, jump, slide, sprint, mute, start / restart.
+// Keyboard: steer, jump, slide, sprint, mute, start / restart.
+// A/D are held to steer (read every frame in update); the rest fire once.
 window.addEventListener('keydown', (e) => {
   game.keys[e.key] = true;
   if (e.key === ' ') e.preventDefault();
   if (e.repeat) return;
   api.audio.unlock();
-  if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') api.switchLane(-1);
-  else if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') api.switchLane(1);
-  else if (e.key === ' ' || e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
+  if (e.key === ' ' || e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') {
     if (game.screen === 'run') api.doJump();
     else if (game.screen === 'title' || game.screen === 'caught' || game.screen === 'escaped') api.startRun();
   } else if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') api.doSlide();

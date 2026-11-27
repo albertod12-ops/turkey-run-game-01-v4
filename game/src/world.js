@@ -3,21 +3,24 @@
 // knives, hay, fences, mud, laundry lines and a charging cow, while the farmer
 // closes in from behind. Three hearts; the farmer catching up ends the run.
 import { makeCamera, project, groundShadow, outlinedText } from './render3d.js';
-import { STAGES, stageAt, makeScenery, drawSky, drawGround, drawFences, drawTree, drawBarn, recycleScenery } from './scenery.js';
-import { drawTurkey, drawFarmer, drawCow, drawOven, drawKnife, drawHay, drawFenceBarrier, drawMud, drawLaundry, drawCorn, drawFeather, drawKnifeTelegraph, drawCowTelegraph } from './sprites.js';
+import { STAGES, stageAt, makeScenery, drawSky, drawGround, drawFences, drawTree, drawBarn, drawWindmill, recycleScenery, roadCenterAt } from './scenery.js';
+import { drawTurkey, drawFarmer, drawCow, drawOven, drawKnife, drawHay, drawFenceBarrier, drawMud, drawLaundry, drawCorn, drawFeather, drawKnifeTelegraph, drawCowTelegraph, drawCook, drawCart, drawDust } from './sprites.js';
 import { makeAudio } from './audio.js';
-import { mulberry32, makeDeck, clamp, lerp } from './rng.js';
+import { mulberry32, makeDeck, clamp } from './rng.js';
 
 export const GOAL = 1500;
 const LANES = [-2.4, 0, 2.4];
 const GRAVITY = 20;
 const JUMP_V = 7.6; // apex ~1.45 m: clears ovens, hay and fences
 const OBSTACLES = {
-  oven: { clearH: 1.0, label: 'oven' },
-  hay: { clearH: 0.95, label: 'haystack' },
-  fence: { clearH: 1.05, label: 'fence' },
-  knife: { clearH: 0.9, label: 'carving knife' },
-  laundry: { clearH: 99, label: 'laundry line' }, // slide only, never jumpable
+  oven: { clearH: 1.0, label: 'oven', xRad: 1.15, zWin: 1.0 },
+  hay: { clearH: 0.95, label: 'haystack', xRad: 1.15, zWin: 1.0 },
+  fence: { clearH: 1.05, label: 'fence', xRad: 1.15, zWin: 1.0 },
+  knife: { clearH: 0.9, label: 'carving knife', xRad: 1.15, zWin: 1.0 },
+  laundry: { clearH: 99, label: 'laundry line', xRad: 1.15, zWin: 1.0 }, // slide only, never jumpable
+  bighay: { clearH: 0.9, label: 'big haystack', xRad: 1.6, zWin: 0.9 },
+  sideoven: { clearH: 1.0, label: 'side oven', xRad: 1.5, zWin: 1.3 },
+  cart: { clearH: 0.9, label: 'farm cart', xRad: 1.3, zWin: 1.2 },
 };
 
 export function makeGame(canvas) {
@@ -42,6 +45,7 @@ export function makeGame(canvas) {
     speed: 0,
     lane: 1,
     laneX: 0,
+    steerVel: 0, // lateral velocity from holding A/D (m/s); drives the lean
     jumpY: 0,
     jumpV: 0,
     sliding: false,
@@ -54,7 +58,7 @@ export function makeGame(canvas) {
     boostT: 0,
     objects: [],
     nextSpawnAt: 40,
-    stats: { jumps: 0, slides: 0, corn: 0, feathers: 0, knivesDodged: 0, cowsDodged: 0, hits: 0 },
+    stats: { jumps: 0, slides: 0, corn: 0, feathers: 0, knivesDodged: 0, cowsDodged: 0, cooksDodged: 0, hits: 0 },
     endReason: '',
     endStats: null,
     paused: false,
@@ -82,6 +86,7 @@ export function makeGame(canvas) {
     if (game.boostT > 0) s *= 1.25;
     if (game.stumbleT > 0) s *= 0.4;
     if (onMud()) s *= 0.55;
+    if (offRoad()) s *= 0.55;
     return s;
   }
 
@@ -90,6 +95,12 @@ export function makeGame(canvas) {
       if (o.kind === 'mud' && Math.abs(o.z - game.turkeyZ) < 1.6 && Math.abs(o.x - game.laneX) < 1.2) return true;
     }
     return false;
+  }
+
+  // Past the road edge (|laneX| > 2.9) the turkey runs on grass: slow, and
+  // the farmer gains on it. The road is 3.6 m half-wide.
+  function offRoad() {
+    return Math.abs(game.laneX) > 2.9;
   }
 
   function spawnGap() {
@@ -101,20 +112,47 @@ export function makeGame(canvas) {
   function spawnEvent() {
     const z = game.turkeyZ + 120;
     const roll = rng();
-    if (roll < 0.12) {
+    if (roll < 0.10) {
+      spawnCook(z);
+    } else if (roll < 0.18) {
       spawnCow(z);
-    } else if (roll < 0.24) {
+    } else if (roll < 0.26) {
       spawnKnife(z);
     } else if (roll < 0.34) {
       spawnCornLine(z);
     } else if (roll < 0.40) {
       game.objects.push({ kind: 'feather', x: LANES[laneDeck()], z, taken: false });
+    } else if (roll < 0.47) {
+      // Big haystack in the middle of the road: jump it or steer around it.
+      game.objects.push({ kind: 'bighay', x: 0, z, state: 'live', hit: false, dodged: false });
+    } else if (roll < 0.53) {
+      const side = rng() < 0.5 ? -1 : 1;
+      game.objects.push({ kind: 'sideoven', side, x: side * 3.35, z, state: 'live', hit: false, dodged: false });
+    } else if (roll < 0.58) {
+      const side = rng() < 0.5 ? -1 : 1;
+      game.objects.push({ kind: 'cart', side, x: side * 3.3, z, state: 'live', hit: false, dodged: false });
     } else {
       const kind = obstacleDeck();
       const lane = laneDeck();
       game.objects.push({ kind, x: LANES[lane], z, state: 'live', hit: false });
     }
     game.nextSpawnAt = game.distance + spawnGap() * (0.85 + rng() * 0.4);
+  }
+
+  // A cook waits at the roadside (outside the fence) with a carving knife.
+  function spawnCook(z, side) {
+    const s = side || (rng() < 0.5 ? -1 : 1);
+    game.objects.push({
+      kind: 'cook',
+      side: s,
+      x: s * 5.3,
+      z: z + rng() * 8,
+      state: 'warn',
+      t: 0,
+      hit: false,
+      dodged: false,
+    });
+    audio.whistle();
   }
 
   function spawnCow(z) {
@@ -167,6 +205,7 @@ export function makeGame(canvas) {
     game.stamina = 100;
     game.lane = 1;
     game.laneX = 0;
+    game.steerVel = 0;
     game.jumpY = 0;
     game.jumpV = 0;
     game.sliding = false;
@@ -176,7 +215,7 @@ export function makeGame(canvas) {
     game.boostT = 0;
     game.objects = [];
     game.nextSpawnAt = 40;
-    game.stats = { jumps: 0, slides: 0, corn: 0, feathers: 0, knivesDodged: 0, cowsDodged: 0, hits: 0 };
+    game.stats = { jumps: 0, slides: 0, corn: 0, feathers: 0, knivesDodged: 0, cowsDodged: 0, cooksDodged: 0, hits: 0 };
     game.endReason = '';
     audio.unlock();
     audio.click();
@@ -201,11 +240,6 @@ export function makeGame(canvas) {
     }
   }
 
-  function switchLane(dir) {
-    if (game.screen !== 'run') return;
-    game.lane = clamp(game.lane + dir, 0, 2);
-  }
-
   function endRun(kind, reason) {
     game.screen = kind; // 'caught' | 'escaped'
     game.endReason = reason;
@@ -220,6 +254,7 @@ export function makeGame(canvas) {
       feathers: game.stats.feathers,
       knivesDodged: game.stats.knivesDodged,
       cowsDodged: game.stats.cowsDodged,
+      cooksDodged: game.stats.cooksDodged,
     };
     if (kind === 'caught') audio.caught();
     else audio.escaped();
@@ -256,8 +291,14 @@ export function makeGame(canvas) {
     if (game.sprinting) game.stamina = Math.max(0, game.stamina - 26 * dt);
     else game.stamina = Math.min(100, game.stamina + 14 * dt);
 
-    // Lane movement: smooth.
-    game.laneX = lerp(game.laneX, LANES[game.lane], Math.min(1, dt * 10));
+    // Steering: hold A/D to turn left/right. Lateral speed 6.5 m/s, clamped
+    // just inside the road edge; the turkey leans into the turn.
+    const steer =
+      (game.keys['a'] || game.keys['A'] || game.keys['ArrowLeft'] ? -1 : 0) +
+      (game.keys['d'] || game.keys['D'] || game.keys['ArrowRight'] ? 1 : 0);
+    game.steerVel = steer * 6.5;
+    game.laneX = clamp(game.laneX + game.steerVel * dt, -3.3, 3.3);
+    game.lane = clamp(Math.round((game.laneX + 2.4) / 2.4), 0, 2);
 
     // Jump physics.
     if (game.jumpV !== 0 || game.jumpY > 0) {
@@ -285,8 +326,9 @@ export function makeGame(canvas) {
     game.legPhase += game.speed * dt * 1.5;
     game.score += game.speed * dt * 1;
 
-    // The farmer creeps closer; sprinting and food push him back.
-    game.farmer = clamp(game.farmer + 1.2 * dt - (game.sprinting ? 5 * dt : 0), 0, 100);
+    // The farmer creeps closer; sprinting and food push him back, running
+    // on the grass lets him gain faster.
+    game.farmer = clamp(game.farmer + 1.2 * dt - (game.sprinting ? 5 * dt : 0) + (offRoad() ? 2.5 * dt : 0), 0, 100);
     if (game.farmer >= 100) {
       endRun('caught', 'The farmer caught up with you.');
       return;
@@ -323,6 +365,37 @@ export function makeGame(canvas) {
           if (!o.hit) {
             o.hit = true;
             takeHit('cow');
+          }
+        }
+      } else if (o.kind === 'cook') {
+        // The cook raises his knife ("!"), then sweeps it over the adjacent
+        // lane. Be in another lane — or in the air — when it sweeps.
+        if (o.state === 'warn') {
+          o.t += dt;
+          if (o.t > 1.1) {
+            o.state = 'strike';
+            o.t = 0;
+          }
+        } else if (o.state === 'strike') {
+          o.t += dt;
+          if (
+            !o.hit &&
+            Math.abs(o.z - game.turkeyZ) < 1.6 &&
+            Math.abs(o.side * 2.4 - game.laneX) < 1.4 &&
+            game.jumpY < 0.9
+          ) {
+            o.hit = true;
+            takeHit("cook's knife");
+          }
+          if (o.t > 0.5) {
+            o.state = 'done';
+            o.t = 0;
+          }
+        } else if (!o.dodged && o.z < game.turkeyZ - 2) {
+          o.dodged = true;
+          if (!o.hit) {
+            game.stats.cooksDodged++;
+            game.score += 10;
           }
         }
       } else if (o.kind === 'knife') {
@@ -371,16 +444,25 @@ export function makeGame(canvas) {
       } else if (o.kind === 'mud') {
         // Slowing is continuous; no hit.
       } else {
-        // Solid obstacles: oven, hay, fence, laundry.
-        if (!o.hit && Math.abs(o.z - game.turkeyZ) < 1.0 && Math.abs(o.x - game.laneX) < 1.15) {
+        // Solid obstacles: oven, hay, fence, laundry, big haystack, side
+        // oven, farm cart. x/z windows come from the OBSTACLES table.
+        const spec = OBSTACLES[o.kind];
+        if (!o.hit && Math.abs(o.z - game.turkeyZ) < spec.zWin && Math.abs(o.x - game.laneX) < spec.xRad) {
           if (o.kind === 'laundry') {
             if (!game.sliding) {
               o.hit = true;
               takeHit('laundry line');
             }
-          } else if (game.jumpY < OBSTACLES[o.kind].clearH) {
+          } else if (game.jumpY < spec.clearH) {
             o.hit = true;
-            takeHit(OBSTACLES[o.kind].label);
+            takeHit(spec.label);
+          }
+        }
+        if (!o.dodged && o.z < game.turkeyZ - 2) {
+          o.dodged = true;
+          if (!o.hit) {
+            if (o.kind === 'bighay') game.score += 10;
+            else if (o.kind === 'sideoven' || o.kind === 'cart') game.score += 5;
           }
         }
       }
@@ -398,13 +480,15 @@ export function makeGame(canvas) {
     const shakeY = game.shakeT > 0 ? (rng() - 0.5) * 6 : 0;
     ctx.save();
     ctx.translate(shakeX, shakeY);
-    const cam = makeCamera(W, H, game.laneX * 0.55, 2.3 + game.jumpY * 0.3, game.turkeyZ - 7.5);
+    // The camera rides the road: its x tracks the road centre at the
+    // camera's depth plus a fraction of the turkey's lateral position.
+    const cam = makeCamera(W, H, roadCenterAt(game.turkeyZ - 7.5) + game.laneX * 0.55, 2.3 + game.jumpY * 0.3, game.turkeyZ - 7.5);
 
     drawSky(ctx, cam, st, game.time, scenery);
     drawGround(ctx, cam, st, game.turkeyZ);
-    drawFences(ctx, cam, game.turkeyZ);
+    drawFences(ctx, cam, game.turkeyZ, st);
 
-    // Drawables far to near: trees, barns, then every object.
+    // Drawables far to near: trees, barns, windmills, then every object.
     const draws = [];
     for (const t of scenery.trees) {
       if (t.z > game.turkeyZ - 10 && t.z < game.turkeyZ + 130) {
@@ -413,7 +497,12 @@ export function makeGame(canvas) {
     }
     for (const b of scenery.barns) {
       if (b.z > game.turkeyZ - 10 && b.z < game.turkeyZ + 135) {
-        draws.push({ z: b.z, fn: () => drawBarn(ctx, cam, b) });
+        draws.push({ z: b.z, fn: () => drawBarn(ctx, cam, b, st) });
+      }
+    }
+    for (const m of scenery.windmills) {
+      if (m.z > game.turkeyZ - 10 && m.z < game.turkeyZ + 135) {
+        draws.push({ z: m.z, fn: () => drawWindmill(ctx, cam, m, st, game.time) });
       }
     }
     for (const o of game.objects) {
@@ -421,21 +510,63 @@ export function makeGame(canvas) {
       if (o.taken || o.state === 'gone') continue;
       draws.push({
         z: o.z,
-        fn: () => drawObject(o, cam),
+        fn: () => drawObject(o, cam, st.shade),
       });
     }
     draws.sort((a, b) => b.z - a.z);
     for (const d of draws) d.fn();
 
-    // The turkey (and its shadow) at the camera's focus.
+    // Dust kicked up behind the turkey's feet while it runs on the ground.
+    if (game.screen === 'run' && game.jumpY < 0.05) {
+      drawDust(ctx, cam, roadCenterAt(game.turkeyZ) + game.laneX, game.turkeyZ, game.time, game.sprinting);
+    }
+
+    // The turkey (and its shadow) at the camera's focus. Its world x is
+    // the road centre at its depth plus its lateral offset; it leans into
+    // a turn.
     const blink = game.invulnT > 0 && Math.floor(game.time * 12) % 2 === 0;
     if (!blink) {
-      drawTurkey(ctx, cam, game.laneX, game.turkeyZ, game.jumpY, game.legPhase, game.sliding, game.sprinting);
+      const lean = clamp(game.steerVel * 0.025, -0.2, 0.2);
+      drawTurkey(ctx, cam, roadCenterAt(game.turkeyZ) + game.laneX, game.turkeyZ, game.jumpY, game.legPhase, game.sliding, game.sprinting, lean, st.shade);
+    }
+    // Feather burst right after a hit: five feathers flying off the turkey,
+    // positions driven by the stumble timer so they are deterministic.
+    if (game.stumbleT > 0) {
+      const p = (0.8 - game.stumbleT) / 0.8;
+      const turkeyScreen = project(cam, roadCenterAt(game.turkeyZ) + game.laneX, 1.2, game.turkeyZ);
+      if (turkeyScreen) {
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2 + 0.6;
+          const r = 14 + p * 46;
+          const fx = turkeyScreen.sx + Math.cos(a) * r;
+          const fy = turkeyScreen.sy - Math.abs(Math.sin(a)) * r * 0.7 - p * 26;
+          ctx.fillStyle = `rgba(138,90,43,${0.95 * (1 - p)})`;
+          ctx.beginPath();
+          ctx.ellipse(fx, fy, 7, 3.5, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
     // The farmer looming from behind.
     if (game.screen === 'run') drawFarmer(ctx, cam, game.farmer, game.time);
 
     ctx.restore();
+
+    // Speed lines at the screen edges while sprinting.
+    if (game.screen === 'run' && game.sprinting) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        const ly = ((game.time * 900 + i * 137) % 720);
+        const len = 40 + (i % 3) * 30;
+        ctx.beginPath();
+        ctx.moveTo(0, ly);
+        ctx.lineTo(len, ly);
+        ctx.moveTo(W, ly + 60);
+        ctx.lineTo(W - len, ly + 60);
+        ctx.stroke();
+      }
+    }
 
     // Screens and HUD on top (no shake).
     if (game.screen === 'title') drawTitle();
@@ -446,36 +577,55 @@ export function makeGame(canvas) {
     }
   }
 
-  function drawObject(o, cam) {
+  // Every object stores x as a lateral offset from the road centre at its
+  // own depth; the world x is the centre plus that offset.
+  function worldX(o) {
+    return roadCenterAt(o.z) + o.x;
+  }
+
+  function drawObject(o, cam, shade) {
+    const wx = worldX(o);
     switch (o.kind) {
       case 'oven':
-        drawOven(ctx, cam, o.x, o.z, game.time);
+        drawOven(ctx, cam, wx, o.z, game.time, 1, shade);
         break;
       case 'hay':
-        drawHay(ctx, cam, o.x, o.z);
+        drawHay(ctx, cam, wx, o.z, 1, 1, shade);
+        break;
+      case 'bighay':
+        drawHay(ctx, cam, wx, o.z, 1.7, 1.0, shade);
+        break;
+      case 'sideoven':
+        drawOven(ctx, cam, wx, o.z, game.time, 1.3, shade);
+        break;
+      case 'cart':
+        drawCart(ctx, cam, wx, o.z, o.side, shade);
+        break;
+      case 'cook':
+        drawCook(ctx, cam, wx, o.z, o.state, o.t, o.side, game.time, shade);
         break;
       case 'fence':
-        drawFenceBarrier(ctx, cam, o.x, o.z);
+        drawFenceBarrier(ctx, cam, wx, o.z);
         break;
       case 'mud':
-        drawMud(ctx, cam, o.x, o.z);
+        drawMud(ctx, cam, wx, o.z);
         break;
       case 'laundry':
-        drawLaundry(ctx, cam, o.x, o.z, game.time);
+        drawLaundry(ctx, cam, wx, o.z, game.time);
         break;
       case 'knife':
-        if (o.state === 'warn') drawKnifeTelegraph(ctx, cam, o.x, o.z, game.time);
-        else drawKnife(ctx, cam, o.x, o.z, o.y, o.state === 'stuck');
+        if (o.state === 'warn') drawKnifeTelegraph(ctx, cam, wx, o.z, game.time);
+        else drawKnife(ctx, cam, wx, o.z, o.y, o.state === 'stuck', shade);
         break;
       case 'cow':
-        if (o.state === 'warn') drawCowTelegraph(ctx, cam, o.x > 0 ? 5.5 : -5.5, o.z, game.time);
-        else if (o.state === 'cross') drawCow(ctx, cam, o.x, o.z, o.dir, o.legPhase);
+        if (o.state === 'warn') drawCowTelegraph(ctx, cam, roadCenterAt(o.z) + (o.x > 0 ? 5.5 : -5.5), o.z, game.time);
+        else if (o.state === 'cross') drawCow(ctx, cam, wx, o.z, o.dir, o.legPhase, shade);
         break;
       case 'corn':
-        drawCorn(ctx, cam, o.x, o.z, game.time);
+        drawCorn(ctx, cam, wx, o.z, game.time);
         break;
       case 'feather':
-        drawFeather(ctx, cam, o.x, o.z, game.time);
+        drawFeather(ctx, cam, wx, o.z, game.time);
         break;
       default:
         break;
@@ -532,9 +682,13 @@ export function makeGame(canvas) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd23b';
     ctx.font = '13px Georgia, serif';
-    ctx.fillText('A/D jalur · SPACE lompat · S slide', W - 16, 20);
+    ctx.fillText('A/D belok · SPACE lompat · S slide', W - 16, 20);
     ctx.fillStyle = '#f5e9c8';
     ctx.fillText('SHIFT sprint · M suara', W - 16, 44);
+    // Off-road warning.
+    if (game.screen === 'run' && offRoad()) {
+      outlinedText(ctx, 'RUMPUT — LAMBAT!', W / 2, 92, 22, '#ff9500');
+    }
     // Progress bar under the HUD.
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fillRect(0, 64, W, 6);
@@ -576,9 +730,9 @@ export function makeGame(canvas) {
     ctx.fillText('and the carving knife, and do NOT get carved.', W / 2, y0 + 210);
     ctx.font = 'bold 15px Georgia, serif';
     ctx.fillStyle = '#7d5228';
-    ctx.fillText('A / D switch lane  ·  SPACE / W jump  ·  S slide under lines', W / 2, y0 + 248);
+    ctx.fillText('A / D steer left-right  ·  SPACE / W jump  ·  S slide under lines', W / 2, y0 + 248);
     ctx.fillText('SHIFT sprint  ·  🌽 corn = speed boost  ·  🐄 cow charges — one hit hurts!', W / 2, y0 + 274);
-    ctx.fillText('Farmer closes in when you stumble — corn pushes him back.', W / 2, y0 + 300);
+    ctx.fillText('The cook waits at the roadside with his knife — steer clear of the "!".', W / 2, y0 + 300);
     // START RUN button.
     const bw = 260;
     const bh = 54;
@@ -620,11 +774,16 @@ export function makeGame(canvas) {
       W / 2,
       y0 + 162,
     );
-    ctx.font = '17px Georgia, serif';
+    ctx.font = '16px Georgia, serif';
     ctx.fillText(
-      `Jumps ${s.jumps || 0} · Slides ${s.slides || 0} · Corn ${s.corn || 0} · Feathers ${s.feathers || 0} · Knives dodged ${s.knivesDodged || 0} · Cows dodged ${s.cowsDodged || 0}`,
+      `Jumps ${s.jumps || 0} · Slides ${s.slides || 0} · Corn ${s.corn || 0} · Feathers ${s.feathers || 0}`,
       W / 2,
-      y0 + 196,
+      y0 + 192,
+    );
+    ctx.fillText(
+      `Knives dodged ${s.knivesDodged || 0} · Cows dodged ${s.cowsDodged || 0} · Cooks dodged ${s.cooksDodged || 0}`,
+      W / 2,
+      y0 + 218,
     );
     outlinedText(ctx, 'PRESS SPACE TO RUN AGAIN', W / 2, y0 + 268, 24, '#c0392b');
     ctx.fillStyle = '#7d5228';
@@ -652,7 +811,7 @@ export function makeGame(canvas) {
     const seedTrees = (baseZ) => {
       scenery.trees.forEach((t, i) => {
         const side = i % 2 === 0 ? -1 : 1;
-        t.x = side * (6 + ((i * 37) % 16));
+        t.xOff = side * (6 + ((i * 37) % 16));
         t.z = baseZ + 4 + ((i * 1.55) % 140);
       });
       scenery.barns.forEach((b, i) => {
@@ -669,7 +828,7 @@ export function makeGame(canvas) {
     if (name === 'escaped') {
       game.screen = 'escaped';
       game.endReason = 'You outran the farmer all the way to the back door.';
-      game.endStats = { score: 1480, distance: 1500, time: 96, hearts: 2, jumps: 21, slides: 3, corn: 14, feathers: 2, knivesDodged: 5, cowsDodged: 2 };
+      game.endStats = { score: 1480, distance: 1500, time: 96, hearts: 2, jumps: 21, slides: 3, corn: 14, feathers: 2, knivesDodged: 5, cowsDodged: 2, cooksDodged: 3 };
       game.turkeyZ = 1500;
       game.distance = 1500;
       game.score = 1480;
@@ -679,9 +838,11 @@ export function makeGame(canvas) {
     }
     // Run scenes: chase (cover) and cow. Obstacles sit CLOSE (12–34 m) so
     // they read big on the 1280x720 shot instead of dots on the horizon.
+    // The cover is staged on the Orchard right bend (turkeyZ 560: the road
+    // centre runs 0 -> 7.5 m across the view), the turkey mid-turn.
     game.screen = 'run';
-    game.turkeyZ = 640;
-    game.distance = 640;
+    game.turkeyZ = 560;
+    game.distance = 560;
     game.score = 1280;
     game.hearts = 3;
     game.farmer = name === 'cow' ? 38 : 70;
@@ -690,26 +851,31 @@ export function makeGame(canvas) {
     game.legPhase = 0.9;
     game.time = 42;
     game.objects = [];
-    seedTrees(640);
+    seedTrees(560);
     if (name === 'cow') {
-      game.objects.push({ kind: 'cow', x: 1.2, z: 655, dir: -1, state: 'cross', t: 0.8, legPhase: 2.2, hit: false, dodged: false });
-      game.objects.push({ kind: 'laundry', x: LANES[2], z: 672, state: 'live', hit: false });
-      game.objects.push({ kind: 'corn', x: LANES[0], z: 650, taken: false });
-      game.objects.push({ kind: 'corn', x: LANES[0], z: 654, taken: false });
-      game.objects.push({ kind: 'oven', x: LANES[1], z: 668, state: 'live', hit: false });
+      game.objects.push({ kind: 'cow', x: 1.2, z: 575, dir: -1, state: 'cross', t: 0.8, legPhase: 2.2, hit: false, dodged: false });
+      game.objects.push({ kind: 'laundry', x: LANES[2], z: 592, state: 'live', hit: false });
+      game.objects.push({ kind: 'corn', x: LANES[0], z: 570, taken: false });
+      game.objects.push({ kind: 'corn', x: LANES[0], z: 574, taken: false });
+      game.objects.push({ kind: 'oven', x: LANES[1], z: 588, state: 'live', hit: false });
       game.lane = 0;
       game.laneX = LANES[0];
     } else {
-      // chase (cover): oven ahead left, knife falling right, corn centre, farmer close.
-      game.objects.push({ kind: 'oven', x: LANES[0], z: 654, state: 'live', hit: false });
-      game.objects.push({ kind: 'knife', x: LANES[2], z: 656, y: 2.0, state: 'fall', t: 0, hit: false, dodged: false });
-      game.objects.push({ kind: 'corn', x: LANES[1], z: 650, taken: false });
-      game.objects.push({ kind: 'corn', x: LANES[1], z: 654, taken: false });
-      game.objects.push({ kind: 'feather', x: LANES[0], z: 662, taken: false });
-      game.objects.push({ kind: 'hay', x: LANES[0], z: 668, state: 'live', hit: false });
-      game.objects.push({ kind: 'laundry', x: LANES[1], z: 676, state: 'live', hit: false });
+      // chase (cover): big haystack in the middle, cook striking on the
+      // right, side oven on the left, cart behind it, corn centre, knife
+      // falling left, feather right. Turkey steering right into the bend.
+      game.objects.push({ kind: 'bighay', x: 0, z: 574, state: 'live', hit: false, dodged: false });
+      game.objects.push({ kind: 'cook', side: 1, x: 5.3, z: 578, state: 'strike', t: 0.2, hit: false, dodged: false });
+      game.objects.push({ kind: 'sideoven', side: -1, x: -4.0, z: 586, state: 'live', hit: false, dodged: false });
+      game.objects.push({ kind: 'cart', side: -1, x: -3.3, z: 592, state: 'live', hit: false, dodged: false });
+      game.objects.push({ kind: 'corn', x: LANES[1], z: 570, taken: false });
+      game.objects.push({ kind: 'corn', x: LANES[1], z: 574, taken: false });
+      game.objects.push({ kind: 'knife', x: LANES[0], z: 570, y: 2.0, state: 'fall', t: 0, hit: false, dodged: false });
+      game.objects.push({ kind: 'feather', x: LANES[2], z: 584, taken: false });
+      game.objects.push({ kind: 'laundry', x: LANES[1], z: 596, state: 'live', hit: false });
       game.lane = 1;
-      game.laneX = LANES[1];
+      game.laneX = 1.4;
+      game.steerVel = 6.5;
     }
   }
 
@@ -720,7 +886,6 @@ export function makeGame(canvas) {
     startRun,
     doJump,
     doSlide,
-    switchLane,
     update,
     render,
     setupShot,
@@ -736,11 +901,26 @@ export function makeGame(canvas) {
       setFarmer(f) {
         game.farmer = f;
       },
+      setLaneX(x) {
+        game.laneX = x;
+      },
+      roadCenter(z) {
+        return roadCenterAt(z);
+      },
       spawn(kind, lane, dz) {
         const z = game.turkeyZ + (dz || 60);
         if (kind === 'cow') spawnCow(z);
         else if (kind === 'knife') spawnKnife(z);
-        else game.objects.push({ kind, x: LANES[lane || 1], z, state: 'live', hit: false });
+        else if (kind === 'cook') spawnCook(z, lane === 0 ? -1 : 1);
+        else if (kind === 'sideoven') {
+          const side = lane === 0 ? -1 : 1;
+          game.objects.push({ kind: 'sideoven', side, x: side * 3.35, z, state: 'live', hit: false, dodged: false });
+        } else if (kind === 'cart') {
+          const side = lane === 0 ? -1 : 1;
+          game.objects.push({ kind: 'cart', side, x: side * 3.3, z, state: 'live', hit: false, dodged: false });
+        } else if (kind === 'bighay') {
+          game.objects.push({ kind: 'bighay', x: 0, z, state: 'live', hit: false, dodged: false });
+        } else game.objects.push({ kind, x: LANES[lane || 1], z, state: 'live', hit: false });
       },
       state() {
         return {

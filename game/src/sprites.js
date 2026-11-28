@@ -155,12 +155,13 @@ export function drawFarmer(ctx, cam, proximity, time) {
   const wobble = Math.sin(time * 6) * 3 * t;
   ctx.save();
   ctx.globalAlpha = 0.7 + 0.3 * t;
-  // Straw hat rising from the bottom centre: a wide brim plus a domed
-  // crown with a dark ribbon, so it reads as a hat on a head instead of
-  // a flat yellow oval on the road.
-  const hatY = cam.h - 40 + wobble - rise * 0.4;
-  const hatCx = cam.w / 2;
-  const hatR = cam.w * 0.12;
+  // Small and off to the right: in v4.2 the hat was a 0.12w brim dead centre
+  // and it swallowed the road's centre line in the foreground. At 0.065w,
+  // shifted right of centre and sunk a little lower, it still reads as a
+  // straw hat (brim + dome + ribbon) without blocking the road.
+  const hatY = cam.h - 26 + wobble - rise * 0.4;
+  const hatCx = cam.w * 0.64;
+  const hatR = cam.w * 0.065;
   ctx.fillStyle = '#d8b25a';
   ctx.beginPath();
   ctx.ellipse(hatCx, hatY, hatR, 15, 0, 0, Math.PI * 2);
@@ -318,6 +319,12 @@ export function drawCow(ctx, cam, x, z, dir, legPhase, shade = { dx: -0.5, dz: -
   ctx.moveTo(base.sx - dir * 1.05 * s, bodyY - 0.1 * s);
   ctx.quadraticCurveTo(base.sx - dir * 1.3 * s, bodyY + 0.4 * s, base.sx - dir * 1.15 * s, bodyY + 0.7 * s);
   ctx.stroke();
+  // "MOO!" above the charging cow: the cow is nearer than any laundry line
+  // behind it, so its label sits higher on screen and clear of the DUCK!
+  // label (which is why the cow shot can carry both). Steady, not blinking:
+  // the staged cow shot freezes one frame and must always show it.
+  const moo = project(cam, x, 2.5, z);
+  if (moo) outlinedText(ctx, 'MOO!', moo.sx, moo.sy, Math.max(13, 0.45 * moo.s), '#ff3b30');
 }
 
 // ---------------------------------------------------------------- obstacles

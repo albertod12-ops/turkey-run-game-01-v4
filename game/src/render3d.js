@@ -286,7 +286,7 @@ export function outlinedText(ctx, text, x, y, size, color, align = 'center', wei
   ctx.font = `${weight} ${size}px "Noto Sans", "DejaVu Sans", sans-serif`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = Math.max(2, size / 7);
+  ctx.lineWidth = Math.max(1.5, size / 12); // thin outline: user asked the black halo thinner (was size/7)
   ctx.lineJoin = 'round'; // round joins: no miter spikes above letter apexes
   ctx.strokeStyle = 'rgba(40,20,5,0.85)';
   ctx.strokeText(text, x, y);

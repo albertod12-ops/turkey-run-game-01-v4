@@ -734,7 +734,7 @@ export function makeGame(canvas) {
     ctx.fill();
     ctx.stroke();
     outlinedText(ctx, '🦃 GOBBLE DASH 3D', W / 2, y0 + 62, 52, '#c0392b');
-    outlinedText(ctx, 'Farmyard Escape', W / 2, y0 + 116, 26, '#7d5228');
+    outlinedText(ctx, 'Farmyard Escape', W / 2, y0 + 116, 26, '#a93226'); // darker red than the title #c0392b: same family, clear hierarchy on the cream card
     ctx.fillStyle = '#3a2a1a';
     ctx.font = '400 17px "Noto Sans", sans-serif';
     ctx.textAlign = 'center';

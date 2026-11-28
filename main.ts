@@ -1,7 +1,7 @@
 // Gobble Dash 3D: Farmyard Escape — the entry program.
 // Copies game/ and screenshots/ into /output (or MAKEFUN_OUTPUT_DIR) and
 // writes the dossier buildDossier derives from them. Node 22, stdlib only.
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -9,8 +9,10 @@ import { buildDossier } from './vendor/makefun-game.ts';
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-rmSync(outDir, { recursive: true, force: true });
+// Never remove outDir itself: on the grader /output is a bind mount and
+// rmdir of a mount point fails EBUSY. Clear only its contents instead.
 mkdirSync(outDir, { recursive: true });
+for (const entry of readdirSync(outDir)) rmSync(join(outDir, entry), { recursive: true, force: true });
 cpSync(join(repoRoot, 'game'), join(outDir, 'game'), { recursive: true });
 cpSync(join(repoRoot, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
 

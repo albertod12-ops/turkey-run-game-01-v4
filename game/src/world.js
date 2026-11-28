@@ -2,8 +2,8 @@
 // three stages (Farmyard, Orchard, Kitchen), dodging ovens, falling carving
 // knives, hay, fences, mud, laundry lines and a charging cow, while the farmer
 // closes in from behind. Three hearts; the farmer catching up ends the run.
-import { makeCamera, project, groundShadow, outlinedText } from './render3d.js';
-import { STAGES, stageAt, makeScenery, drawSky, drawGround, drawFences, drawTree, drawBarn, drawWindmill, recycleScenery, roadCenterAt } from './scenery.js';
+import { makeCamera, project, groundShadow, outlinedText, lightWash, sunShafts } from './render3d.js';
+import { STAGES, stageAt, makeScenery, drawSky, drawGround, drawFences, drawTree, drawBarn, drawWindmill, drawLeaves, recycleScenery, roadCenterAt } from './scenery.js';
 import { drawTurkey, drawFarmer, drawCow, drawOven, drawKnife, drawHay, drawFenceBarrier, drawMud, drawLaundry, drawCorn, drawFeather, drawKnifeTelegraph, drawCowTelegraph, drawCook, drawCart, drawDust } from './sprites.js';
 import { makeAudio } from './audio.js';
 import { mulberry32, makeDeck, clamp } from './rng.js';
@@ -486,6 +486,10 @@ export function makeGame(canvas) {
 
     drawSky(ctx, cam, st, game.time, scenery);
     drawGround(ctx, cam, st, game.turkeyZ);
+    // Warm directional wash + god-ray shafts from the sun, over the ground
+    // but under the objects, so the light falls across the farm.
+    lightWash(ctx, cam, st.sun.x, st.sun.glow);
+    sunShafts(ctx, cam, st);
     drawFences(ctx, cam, game.turkeyZ, st);
 
     // Drawables far to near: trees, barns, windmills, then every object.
@@ -515,6 +519,9 @@ export function makeGame(canvas) {
     }
     draws.sort((a, b) => b.z - a.z);
     for (const d of draws) d.fn();
+
+    // Falling autumn leaves drifting through the air ahead of the camera.
+    drawLeaves(ctx, cam, game.turkeyZ, game.time);
 
     // Dust kicked up behind the turkey's feet while it runs on the ground.
     if (game.screen === 'run' && game.jumpY < 0.05) {
@@ -605,7 +612,7 @@ export function makeGame(canvas) {
         drawCook(ctx, cam, wx, o.z, o.state, o.t, o.side, game.time, shade);
         break;
       case 'fence':
-        drawFenceBarrier(ctx, cam, wx, o.z);
+        drawFenceBarrier(ctx, cam, wx, o.z, shade);
         break;
       case 'mud':
         drawMud(ctx, cam, wx, o.z);

@@ -1,6 +1,6 @@
 // The farm the turkey runs through: sky, ground, road, fences, trees, barns
 // and clouds, in three stages that grow warmer and busier as the run goes on.
-import { groundQuad, project, worldLine, billboardCircle, mixHex, hash1, groundShadowOffset, radialGlow } from './render3d.js';
+import { groundQuad, project, worldLine, billboardCircle, mixHex, hash1, groundShadowSun, radialGlow } from './render3d.js';
 import { mulberry32 } from './rng.js';
 
 // How much a colour fades toward the stage haze at a given depth:
@@ -151,15 +151,25 @@ export function drawSky(ctx, cam, stage, time, scenery) {
   g.addColorStop(1, stage.skyBottom);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, cam.w, cam.horizonY + 42);
-  // Sun with a soft halo, placed per stage (morning right, noon high, dusk left).
+  // Sun with a strong halo, placed per stage (morning right, noon high,
+  // dusk left). A warm pool of light glows on the horizon under the sun.
   const sunX = cam.w * stage.sun.x;
   const sunY = cam.h * stage.sun.y;
-  radialGlow(ctx, sunX, sunY, stage.sun.r * 3.2, stage.sun.glow, 0.5);
+  radialGlow(ctx, sunX, sunY, stage.sun.r * 4.5, stage.sun.glow, 0.55);
+  radialGlow(ctx, sunX, cam.horizonY + 24, cam.w * 0.3, stage.sun.glow, 0.22);
   ctx.fillStyle = stage.sun.color;
   ctx.beginPath();
   ctx.arc(sunX, sunY, stage.sun.r, 0, Math.PI * 2);
   ctx.fill();
-  // Clouds: a shaded underside puff, then the bright top puffs.
+  // A bright core inside the disc so the sun reads as a light source,
+  // not a flat circle.
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, stage.sun.r * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  // Clouds: a shaded underside puff, then the bright top puffs, their
+  // sun-facing tops tinted warm by the stage sun.
+  const cloudTop = mixHex('#ffffff', stage.sun.color, 0.22);
   for (const c of scenery.clouds) {
     const cx = (((c.x + time * c.speed) % 1.15) - 0.07) * cam.w;
     const cy = c.y * cam.h;
@@ -170,7 +180,7 @@ export function drawSky(ctx, cam, stage, time, scenery) {
     ctx.ellipse(cx + r * 0.55, cy + r * 0.3, r * 0.7, r * 0.28, 0, 0, Math.PI * 2);
     ctx.ellipse(cx - r * 0.55, cy + r * 0.3, r * 0.65, r * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fillStyle = cloudTop;
     ctx.beginPath();
     ctx.ellipse(cx, cy, r, r * 0.36, 0, 0, Math.PI * 2);
     ctx.ellipse(cx + r * 0.55, cy + r * 0.1, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
@@ -230,6 +240,26 @@ export function drawGround(ctx, cam, stage, turkeyZ) {
       const gx = c + (g1 > 0.67 ? 1 : -1) * (ROAD_HALF + 0.5 + hash1(Math.floor(z / step) + 53) * 1.2);
       groundQuad(ctx, cam, gx - 0.14, gx + 0.14, z0 + 0.8, z0 + 2.2, 0.006, mixHex(stage.field, '#2e5d23', 0.45));
     }
+    // Dirt patches: two layered quads (a wide faint one, a smaller
+    // slightly darker one inside) so the edge reads as worn dirt, never
+    // as a hard-edged dark slab. Hash-placed so they never flicker.
+    const dp = hash1(Math.floor(z / step) + 91);
+    if (dp > 0.68) {
+      const px = c - 2.2 + hash1(Math.floor(z / step) + 97) * 4.4;
+      const pw = 0.35 + hash1(Math.floor(z / step) + 103) * 0.55;
+      groundQuad(ctx, cam, px - pw, px + pw, z0 + 0.8, z0 + 2.2, 0.004, mixHex(stage.road, '#5a3d22', 0.12));
+      groundQuad(ctx, cam, px - pw * 0.55, px + pw * 0.55, z0 + 1.1, z0 + 2.0, 0.0045, mixHex(stage.road, '#5a3d22', 0.18));
+    }
+    if (dp > 0.88) {
+      const px2 = c - 2.0 + hash1(Math.floor(z / step) + 113) * 4.0;
+      groundQuad(ctx, cam, px2 - 0.3, px2 + 0.3, z0 + 2.0, z0 + 3.0, 0.004, mixHex(stage.road, '#e8d5a8', 0.18));
+    }
+    // A grass patch in the field, darker than its band, for the same reason.
+    const fp = hash1(Math.floor(z / step) + 127);
+    if (fp > 0.68) {
+      const fx = c + (fp > 0.84 ? 1 : -1) * (ROAD_HALF + 3 + hash1(Math.floor(z / step) + 131) * 18);
+      groundQuad(ctx, cam, fx - 0.9, fx + 0.9, z0 + 0.6, z0 + 3.0, 0.004, mixHex(stage.field, '#2e5d23', 0.18));
+    }
     // Lane dashes on the two lane borders.
     if (band) {
       groundQuad(ctx, cam, c - 1.28, c - 1.12, z0, z1, 0.01, '#f5e9c8');
@@ -275,7 +305,7 @@ export function drawFences(ctx, cam, turkeyZ, stage) {
         ctx.arc(cap.sx, cap.sy, Math.max(1.5, 0.11 * cap.s), 0, Math.PI * 2);
         ctx.fill();
       }
-      groundShadowOffset(ctx, cam, x0, z0, 0.28, 0.2, 0.22, stage.shade.dx * 0.7, stage.shade.dz * 0.7);
+      groundShadowSun(ctx, cam, x0, z0, 0.28, 0.2, 0.22, { dx: stage.shade.dx * 0.7, dz: stage.shade.dz * 0.7 });
     }
   }
 }
@@ -290,7 +320,7 @@ export function drawTree(ctx, cam, tree, stage) {
   if (!base) return;
   const s = base.s;
   const fade = hazeT(cam, tree.z);
-  groundShadowOffset(ctx, cam, wx, tree.z, 1.1 * tree.size, 0.8 * tree.size, 0.28, stage.shade.dx, stage.shade.dz);
+  groundShadowSun(ctx, cam, wx, tree.z, 1.1 * tree.size, 0.8 * tree.size, 0.28, stage.shade);
   // Trunk, shaded on the side away from the sun.
   ctx.fillStyle = mixHex('#6b4423', stage.haze, fade);
   ctx.fillRect(base.sx - 0.09 * s, base.sy - 0.85 * s, 0.18 * s, 0.85 * s);
@@ -334,7 +364,7 @@ export function drawBarn(ctx, cam, barn, stage) {
   if (!front) return;
   const s = front.s;
   const fade = hazeT(cam, barn.z);
-  groundShadowOffset(ctx, cam, wx, barn.z, barn.w * 0.7, barn.d * 0.4, 0.3, stage.shade.dx * 1.4, stage.shade.dz * 1.4);
+  groundShadowSun(ctx, cam, wx, barn.z, barn.w * 0.7, barn.d * 0.4, 0.3, { dx: stage.shade.dx * 1.4, dz: stage.shade.dz * 1.4 });
   const w = barn.w * s;
   const h = barn.h * s;
   const x0 = front.sx - w / 2;
@@ -385,7 +415,7 @@ export function drawWindmill(ctx, cam, mill, stage, time) {
   if (!base) return;
   const s = base.s;
   const fade = hazeT(cam, mill.z);
-  groundShadowOffset(ctx, cam, wx, mill.z, 2.2, 1.4, 0.25, stage.shade.dx * 1.6, stage.shade.dz * 1.6);
+  groundShadowSun(ctx, cam, wx, mill.z, 2.2, 1.4, 0.25, { dx: stage.shade.dx * 1.6, dz: stage.shade.dz * 1.6 });
   const w = 2.2 * s;
   const h = mill.h * s;
   const hubX = base.sx;
@@ -449,5 +479,37 @@ export function recycleScenery(scenery, turkeyZ, rng) {
   }
   for (const m of scenery.windmills) {
     if (m.z < turkeyZ - 15) m.z += 900;
+  }
+}
+
+// Falling autumn leaves drifting through the air ahead of the camera.
+// Positions come from hashes (never flicker) and the fall is driven by
+// time, so a frozen staged screenshot is deterministic. Fourteen small
+// leaves, warm colours, never big enough to cover a label or the HUD.
+export function drawLeaves(ctx, cam, turkeyZ, time) {
+  const cols = ['#d88a2e', '#c0392b', '#e8b13c', '#a8642a', '#d8a93c'];
+  for (let i = 0; i < 14; i++) {
+    const h1 = hash1(i * 7 + 3);
+    const h2 = hash1(i * 13 + 5);
+    const h3 = hash1(i * 17 + 11);
+    const z = turkeyZ + 8 + h1 * 110;
+    const x = roadCenterAt(z) + (h2 - 0.5) * 26 + Math.sin(time * 0.7 + i * 1.3) * 0.9;
+    // Fall slowly and recycle over a 5 m band: y wraps, so leaves never
+    // pile up on the ground or vanish from the frame.
+    const y = 1.0 + ((h3 * 5 + time * 0.35) % 5);
+    const p = project(cam, x, y, z);
+    if (!p) continue;
+    const s = p.s;
+    const r = (0.09 + h2 * 0.07) * s;
+    if (r < 1.5) continue;
+    ctx.save();
+    ctx.translate(p.sx, p.sy);
+    ctx.rotate(Math.sin(time * 1.1 + i * 2.1) * 0.9 + i);
+    ctx.fillStyle = cols[i % cols.length];
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 }

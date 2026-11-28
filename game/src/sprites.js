@@ -2,7 +2,7 @@
 // the turkey seen from behind, the farmer reaching in from the bottom edge,
 // the charging cow, the oven, the falling carving knife, hay, fences, mud,
 // laundry lines, corn and the golden feather.
-import { project, groundShadow, groundShadowOffset, radialGlow, faceQuad, drawBox, worldLine, billboardCircle, outlinedText } from './render3d.js';
+import { project, groundShadow, groundShadowSun, radialGlow, faceQuad, drawBox, worldLine, billboardCircle, outlinedText } from './render3d.js';
 import { clamp } from './rng.js';
 
 // Sun offset for shadows: { dx, dz } in metres, taken from the stage.
@@ -21,7 +21,10 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
   const groundY = base.sy;
   const lift = jumpY * s;
   const cy = groundY - lift; // centre height of the body on screen
-  groundShadowOffset(ctx, cam, x, z, 0.55, 0.8, 0.3 - clamp(jumpY, 0, 1) * 0.18, shade.dx, shade.dz);
+  // The shadow stretches along the sun's direction and shrinks + fades as
+  // the turkey jumps, so it stays glued to the ground under the bird.
+  const jumpShrink = 1 - clamp(jumpY, 0, 1.45) * 0.22;
+  groundShadowSun(ctx, cam, x, z, 0.55 * jumpShrink, 0.8 * jumpShrink, 0.3 - clamp(jumpY, 0, 1) * 0.18, shade);
 
   // Lean into a turn around the ground point.
   ctx.save();
@@ -97,6 +100,14 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
   ctx.fillStyle = '#c08a4a';
   ctx.beginPath();
   ctx.ellipse(base.sx - bodyRx * 0.15, bodyCy - bodyRy * 0.55, bodyRx * 0.5, bodyRy * 0.28, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+  // Sun-side rim light: a warm sliver on the flank facing the sun (sun on
+  // the right when the shadow falls left), so the bird reads as lit, not
+  // flat brown.
+  const rimSide = shade.dx < 0 ? 1 : -1;
+  ctx.fillStyle = 'rgba(255,214,140,0.5)';
+  ctx.beginPath();
+  ctx.ellipse(base.sx + rimSide * bodyRx * 0.62, bodyCy - bodyRy * 0.05, 0.11 * s, bodyRy * 0.55, rimSide * 0.25, 0, Math.PI * 2);
   ctx.fill();
 
   // Head: the back of the head, facing away, with a red wattle peeking out.
@@ -258,7 +269,7 @@ export function drawCow(ctx, cam, x, z, dir, legPhase, shade = { dx: -0.5, dz: -
   const base = project(cam, x, 0, z);
   if (!base) return;
   const s = base.s;
-  groundShadowOffset(ctx, cam, x, z, 1.1, 0.7, 0.32, shade.dx, shade.dz);
+  groundShadowSun(ctx, cam, x, z, 1.1, 0.7, 0.32, shade);
   // Dust kicked up by the charging hooves.
   for (let i = 0; i < 3; i++) {
     const cyc = (legPhase * 0.6 + i * 0.9) % 2.5;
@@ -280,6 +291,17 @@ export function drawCow(ctx, cam, x, z, dir, legPhase, shade = { dx: -0.5, dz: -
   ctx.fillStyle = '#f5f0e6';
   ctx.beginPath();
   ctx.ellipse(base.sx, bodyY, 1.05 * s, 0.62 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Belly shade underneath, then a warm rim light along the top on the
+  // sun side, so the white body is not one flat blob.
+  ctx.fillStyle = 'rgba(120,110,95,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(base.sx, bodyY + 0.42 * s, 0.85 * s, 0.22 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const cowRim = shade.dx < 0 ? 1 : -1;
+  ctx.fillStyle = 'rgba(255,224,160,0.5)';
+  ctx.beginPath();
+  ctx.ellipse(base.sx + cowRim * 0.55 * s, bodyY - 0.42 * s, 0.55 * s, 0.16 * s, cowRim * 0.3, 0, Math.PI * 2);
   ctx.fill();
   // Black spots.
   ctx.fillStyle = '#2b2b2b';
@@ -337,7 +359,7 @@ export function drawCook(ctx, cam, x, z, state, t, side, time, shade = { dx: -0.
   const base = project(cam, x, 0, z);
   if (!base) return;
   const s = base.s;
-  groundShadowOffset(ctx, cam, x, z, 0.55, 0.45, 0.3, shade.dx, shade.dz);
+  groundShadowSun(ctx, cam, x, z, 0.55, 0.45, 0.3, shade);
   const dir = -side; // toward the road centre on screen
   const sx = base.sx;
   const sy = base.sy;
@@ -439,7 +461,7 @@ export function drawCart(ctx, cam, x, z, side, shade = { dx: -0.5, dz: -0.3 }) {
   const base = project(cam, x, 0, z);
   if (!base) return;
   const s = base.s;
-  groundShadowOffset(ctx, cam, x, z, 1.2, 0.6, 0.3, shade.dx, shade.dz);
+  groundShadowSun(ctx, cam, x, z, 1.2, 0.6, 0.3, shade);
   const sx = base.sx;
   const sy = base.sy;
   // Handles pointing away from the road.
@@ -496,8 +518,22 @@ export function drawCart(ctx, cam, x, z, side, shade = { dx: -0.5, dz: -0.3 }) {
 // glow on the door and a pool of orange light on the dirt in front.
 export function drawOven(ctx, cam, x, z, time, scale = 1, shade = { dx: -0.5, dz: -0.3 }) {
   const sc = scale;
-  groundShadowOffset(ctx, cam, x, z, 1.0 * sc, 0.6 * sc, 0.3, shade.dx, shade.dz);
-  drawBox(ctx, cam, x, z, 1.7 * sc, 1.15 * sc, 1.1 * sc, { top: '#3a3a3a', side: '#232323', front: '#2e2e2e' });
+  groundShadowSun(ctx, cam, x, z, 1.0 * sc, 0.6 * sc, 0.3, shade);
+  // Lambert faces: the top is brightest, the side facing the sun is lit.
+  drawBox(ctx, cam, x, z, 1.7 * sc, 1.15 * sc, 1.1 * sc, { top: '#3a3a3a', side: '#232323', front: '#2e2e2e' }, shade);
+  // Specular streak along the top front edge on the sun side: a glint of
+  // metal catching the light.
+  const specSide = shade.dx < 0 ? 1 : -1;
+  const topEdge = project(cam, x + specSide * 0.45 * sc, 1.15 * sc, z - 0.56 * sc);
+  const topEdge2 = project(cam, x + specSide * 0.85 * sc, 1.15 * sc, z - 0.56 * sc);
+  if (topEdge && topEdge2) {
+    ctx.strokeStyle = 'rgba(255,240,200,0.6)';
+    ctx.lineWidth = Math.max(1.5, 0.05 * topEdge.s);
+    ctx.beginPath();
+    ctx.moveTo(topEdge.sx, topEdge.sy);
+    ctx.lineTo(topEdge2.sx, topEdge2.sy);
+    ctx.stroke();
+  }
   const flick = 0.75 + Math.sin(time * 9 + x) * 0.25;
   faceQuad(ctx, cam, x - 0.5 * sc, x + 0.5 * sc, 0.15 * sc, 0.85 * sc, z - 0.56 * sc, `rgba(255,${Math.floor(120 * flick)},20,0.95)`);
   // Warm light pool on the dirt + halo around the door.
@@ -554,7 +590,7 @@ export function drawKnife(ctx, cam, x, z, y, stuck, shade = { dx: -0.5, dz: -0.3
   ctx.fillStyle = '#6b4423';
   ctx.fillRect(-bladeW * 0.8, 0, bladeW * 1.6, 0.4 * s);
   ctx.restore();
-  if (stuck) groundShadowOffset(ctx, cam, x, z, 0.3, 0.25, 0.3, shade.dx, shade.dz);
+  if (stuck) groundShadowSun(ctx, cam, x, z, 0.3, 0.25, 0.3, shade);
 }
 
 // A haystack mound. wScale widens it, hScale raises it; the big middle
@@ -566,7 +602,7 @@ export function drawHay(ctx, cam, x, z, wScale = 1, hScale = wScale, shade = { d
   const s = base.s;
   const wSc = wScale;
   const hSc = hScale;
-  groundShadowOffset(ctx, cam, x, z, 1.05 * wSc, 0.5 * wSc, 0.3, shade.dx, shade.dz);
+  groundShadowSun(ctx, cam, x, z, 1.05 * wSc, 0.5 * wSc, 0.3, shade);
   ctx.fillStyle = '#d8a93c';
   ctx.beginPath();
   ctx.moveTo(base.sx - 1.05 * wSc * s, base.sy);
@@ -611,8 +647,10 @@ export function drawHay(ctx, cam, x, z, wScale = 1, hScale = wScale, shade = { d
   }
 }
 
-// A fence barrier across one lane: two posts and three planks.
-export function drawFenceBarrier(ctx, cam, laneX, z) {
+// A fence barrier across one lane: two posts and three planks, with a
+// stretched shadow so it sits on the ground instead of floating.
+export function drawFenceBarrier(ctx, cam, laneX, z, shade = { dx: -0.5, dz: -0.3 }) {
+  groundShadowSun(ctx, cam, laneX, z, 1.2, 0.4, 0.25, shade);
   const w = 2.3;
   for (const y of [0.35, 0.7, 1.05]) {
     faceQuad(ctx, cam, laneX - w / 2, laneX + w / 2, y - 0.07, y + 0.07, z, '#8a5f38');
@@ -661,6 +699,9 @@ export function drawLaundry(ctx, cam, laneX, z, time) {
   for (const cl of cloths) {
     const sway = Math.sin(time * 2 + cl.dx * 5) * 0.05;
     faceQuad(ctx, cam, laneX + cl.dx - cl.w / 2 + sway, laneX + cl.dx + cl.w / 2 + sway, 1.45 - cl.h, 1.45, z, cl.c);
+    // Hem shadow: a darker line along the bottom edge so each cloth has
+    // a fold instead of reading as a flat card.
+    worldLine(ctx, cam, laneX + cl.dx - cl.w / 2 + sway, 1.45 - cl.h + 0.06, z, laneX + cl.dx + cl.w / 2 + sway, 1.45 - cl.h + 0.06, z, 0.04, 'rgba(0,0,0,0.18)');
   }
   const top = project(cam, laneX, 1.85, z);
   if (top) outlinedText(ctx, 'DUCK!', top.sx, top.sy, Math.max(12, 0.3 * top.s), '#ffd23b');

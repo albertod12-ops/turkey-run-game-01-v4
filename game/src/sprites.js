@@ -125,9 +125,9 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
       footX = base.sx + side * 0.16 * s;
       footY = cy - 0.1 * s;
     } else {
-      footX += Math.sin(ph) * 0.28 * s;
-      footY -= Math.max(0, Math.cos(ph)) * 0.22 * s;
-      if (sprinting) footY -= Math.max(0, Math.cos(ph)) * 0.08 * s;
+      footX += Math.sin(ph) * 0.2 * s;
+      footY -= Math.max(0, Math.cos(ph)) * 0.18 * s;
+      if (sprinting) footY -= Math.max(0, Math.cos(ph)) * 0.06 * s;
     }
     const hipX = base.sx + side * 0.14 * s;
     const hipY = bodyCy + bodyRy * 0.75;
@@ -135,10 +135,10 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
     ctx.moveTo(hipX, hipY);
     ctx.lineTo(footX, footY);
     ctx.stroke();
-    // Foot.
+    // Foot: small and round, so the stride never reads as a chevron.
     ctx.fillStyle = '#e8913a';
     ctx.beginPath();
-    ctx.ellipse(footX, footY, 0.09 * s, 0.045 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(footX, footY, 0.07 * s, 0.06 * s, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -154,33 +154,94 @@ export function drawFarmer(ctx, cam, proximity, time) {
   const rise = t * cam.h * 0.22;
   const wobble = Math.sin(time * 6) * 3 * t;
   ctx.save();
-  ctx.globalAlpha = 0.35 + 0.65 * t;
-  // Hat brim rising from the bottom centre.
+  ctx.globalAlpha = 0.7 + 0.3 * t;
+  // Straw hat rising from the bottom centre: a wide brim plus a domed
+  // crown with a dark ribbon, so it reads as a hat on a head instead of
+  // a flat yellow oval on the road.
   const hatY = cam.h - 40 + wobble - rise * 0.4;
+  const hatCx = cam.w / 2;
+  const hatR = cam.w * 0.12;
   ctx.fillStyle = '#d8b25a';
   ctx.beginPath();
-  ctx.ellipse(cam.w / 2, hatY, cam.w * 0.16, 16, 0, 0, Math.PI * 2);
+  ctx.ellipse(hatCx, hatY, hatR, 15, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#b8933f';
+  ctx.strokeStyle = '#a8823a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Crown dome (upper half-ellipse) with a sunlit highlight.
+  ctx.fillStyle = '#c49a45';
   ctx.beginPath();
-  ctx.ellipse(cam.w / 2, hatY - 8, cam.w * 0.09, 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(hatCx, hatY - 4, hatR * 0.55, 30, 0, Math.PI, 0);
+  ctx.closePath();
   ctx.fill();
-  // Reaching hands from the bottom corners.
-  ctx.fillStyle = '#e8b88a';
+  ctx.fillStyle = '#e8c860';
+  ctx.beginPath();
+  ctx.ellipse(hatCx - hatR * 0.12, hatY - 8, hatR * 0.3, 20, 0, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  // Ribbon around the crown base.
+  ctx.fillStyle = '#7d5228';
+  ctx.fillRect(hatCx - hatR * 0.55, hatY - 8, hatR * 1.1, 7);
+  // Reaching hands from the bottom corners: solid skin (never ghost-pale),
+  // a palm with a darker outline, four separated fingers fanning
+  // up-inward, a thumb on the inner side, and a shirt cuff at the wrist
+  // so they read as arms reaching in, not blobs.
+  const skin = '#e8b88a';
+  const skinDark = '#c98f5f';
   for (const side of [-1, 1]) {
     const hx = cam.w / 2 + side * cam.w * 0.30;
-    const hy = cam.h - 60 - rise;
+    const hy = cam.h - 55 - rise;
+    // Shirt sleeve: a tapered arm from the wrist down out of the frame,
+    // so the hand reads as reaching in from below instead of floating.
+    ctx.fillStyle = '#3a5a8a';
     ctx.beginPath();
-    ctx.ellipse(hx, hy, 26, 34, side * 0.4, 0, Math.PI * 2);
+    ctx.moveTo(hx - 26, hy + 38);
+    ctx.lineTo(hx + 26, hy + 38);
+    ctx.lineTo(hx + 44, cam.h);
+    ctx.lineTo(hx - 44, cam.h);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#e8b88a';
-    ctx.lineWidth = 9;
-    for (let f = 0; f < 3; f++) {
+    // Cuff band across the top of the sleeve.
+    ctx.fillStyle = '#2e4a73';
+    ctx.fillRect(hx - 27, hy + 34, 54, 8);
+    // Palm, solid, outlined for separation from the road.
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = skinDark;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 34, 44, side * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Four fingers: separate capsules with gaps, middle two longer.
+    ctx.strokeStyle = skin;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 12;
+    for (let f = 0; f < 4; f++) {
+      const fx0 = hx - 20 + f * 13;
+      const fx1 = hx - 24 + f * 15 - side * 6;
+      const fy0 = hy - 38;
+      const fy1 = hy - 66 - (f === 1 || f === 2 ? 8 : 0);
       ctx.beginPath();
-      ctx.moveTo(hx - 14 + f * 14, hy - 30);
-      ctx.lineTo(hx - 16 + f * 16, hy - 52);
+      ctx.moveTo(fx0, fy0);
+      ctx.lineTo(fx1, fy1);
       ctx.stroke();
     }
+    // Thin dark seams between the fingers.
+    ctx.strokeStyle = skinDark;
+    ctx.lineWidth = 1.5;
+    for (let f = 1; f < 4; f++) {
+      ctx.beginPath();
+      ctx.moveTo(hx - 20 + f * 13, hy - 38);
+      ctx.lineTo(hx - 24 + f * 15 - side * 6, hy - 52);
+      ctx.stroke();
+    }
+    // Thumb on the inner side, angled toward the turkey.
+    ctx.strokeStyle = skin;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(hx - side * 26, hy - 6);
+    ctx.lineTo(hx - side * 44, hy - 30);
+    ctx.stroke();
   }
   ctx.restore();
   if (proximity >= 85 && Math.floor(time * 4) % 2 === 0) {
@@ -657,8 +718,11 @@ export function drawDust(ctx, cam, x, z, time, sprinting) {
   for (let i = 0; i < n; i++) {
     const cyc = (time * 5 + i * 0.9) % 3;
     const px = x + Math.sin(i * 2.3) * 0.4;
-    const pz = z - 0.6 - cyc * (sprinting ? 1.2 : 0.9);
-    billboardCircle(ctx, cam, px, 0.22 + cyc * 0.22, pz, 0.22 + cyc * 0.18, `rgba(210,180,130,${0.26 * (1 - cyc / 3)})`);
+    // Puffs stay small and faint: near the camera a 0.7 m puff becomes a
+    // giant yellow stain on the road, so radius and alpha are capped and
+    // the trail starts a metre behind the feet instead of right under them.
+    const pz = z - 1.0 - cyc * (sprinting ? 1.0 : 0.8);
+    billboardCircle(ctx, cam, px, 0.22 + cyc * 0.22, pz, 0.16 + cyc * 0.11, `rgba(200,178,140,${0.16 * (1 - cyc / 3)})`);
   }
 }
 

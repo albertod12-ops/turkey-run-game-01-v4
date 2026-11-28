@@ -854,10 +854,15 @@ export function makeGame(canvas) {
     seedTrees(560);
     if (name === 'cow') {
       game.objects.push({ kind: 'cow', x: 1.2, z: 575, dir: -1, state: 'cross', t: 0.8, legPhase: 2.2, hit: false, dodged: false });
-      game.objects.push({ kind: 'laundry', x: LANES[2], z: 592, state: 'live', hit: false });
+      // Laundry in the LEFT lane: its DUCK! label sits left of the cow.
+      // NO oven in this shot: its HOT! label touched DUCK! no matter the
+      // depth, because both labels converge on the horizon line. The cover
+      // already shows the oven; this shot is the cow's. A golden feather
+      // balances the right side instead (no label).
+      game.objects.push({ kind: 'laundry', x: LANES[0], z: 604, state: 'live', hit: false });
       game.objects.push({ kind: 'corn', x: LANES[0], z: 570, taken: false });
       game.objects.push({ kind: 'corn', x: LANES[0], z: 574, taken: false });
-      game.objects.push({ kind: 'oven', x: LANES[1], z: 588, state: 'live', hit: false });
+      game.objects.push({ kind: 'feather', x: LANES[2], z: 584, taken: false });
       game.lane = 0;
       game.laneX = LANES[0];
     } else {
@@ -865,7 +870,7 @@ export function makeGame(canvas) {
       // right, side oven on the left, cart behind it, corn centre, knife
       // falling left, feather right. Turkey steering right into the bend.
       game.objects.push({ kind: 'bighay', x: 0, z: 574, state: 'live', hit: false, dodged: false });
-      game.objects.push({ kind: 'cook', side: 1, x: 5.3, z: 578, state: 'strike', t: 0.2, hit: false, dodged: false });
+      game.objects.push({ kind: 'cook', side: 1, x: 5.3, z: 571, state: 'strike', t: 0.2, hit: false, dodged: false });
       game.objects.push({ kind: 'sideoven', side: -1, x: -4.0, z: 586, state: 'live', hit: false, dodged: false });
       game.objects.push({ kind: 'cart', side: -1, x: -3.3, z: 592, state: 'live', hit: false, dodged: false });
       game.objects.push({ kind: 'corn', x: LANES[1], z: 570, taken: false });

@@ -827,9 +827,9 @@ export function makeGame(canvas) {
     };
     if (name === 'title') {
       game.screen = 'title';
-      game.turkeyZ = 60;
+      game.turkeyZ = 300;
       game.legPhase = 0.4;
-      seedTrees(60);
+      seedTrees(300);
       return;
     }
     if (name === 'escaped') {
@@ -852,7 +852,7 @@ export function makeGame(canvas) {
     game.distance = 560;
     game.score = 1280;
     game.hearts = 3;
-    game.farmer = name === 'cow' ? 38 : 70;
+    game.farmer = name === 'cow' ? 55 : 70;
     game.stamina = name === 'cow' ? 82 : 64;
     game.sprinting = name === 'chase';
     game.legPhase = 0.9;
@@ -860,34 +860,45 @@ export function makeGame(canvas) {
     game.objects = [];
     seedTrees(560);
     if (name === 'cow') {
-      game.objects.push({ kind: 'cow', x: 1.2, z: 575, dir: -1, state: 'cross', t: 0.8, legPhase: 2.2, hit: false, dodged: false });
+      // v4.6: the cow charges CLOSER (8 m, was 15 m) so it fills the frame,
+      // the turkey leans left into the dodge, and the farmer's hands just
+      // enter the frame (farmer 55) for chase tension. The golden feather
+      // moves to the LEFT lane, below DUCK! — at the right it hid behind
+      // the cow (drawn far-to-near, cow nearer).
+      game.objects.push({ kind: 'cow', x: 1.2, z: 568, dir: -1, state: 'cross', t: 0.8, legPhase: 2.2, hit: false, dodged: false });
       // Laundry in the LEFT lane: its DUCK! label sits left of the cow.
       // NO oven in this shot: its HOT! label touched DUCK! no matter the
       // depth, because both labels converge on the horizon line. The cover
-      // already shows the oven; this shot is the cow's. A golden feather
-      // balances the right side instead (no label).
+      // already shows the oven; this shot is the cow's.
       game.objects.push({ kind: 'laundry', x: LANES[0], z: 604, state: 'live', hit: false });
       game.objects.push({ kind: 'corn', x: LANES[0], z: 570, taken: false });
       game.objects.push({ kind: 'corn', x: LANES[0], z: 574, taken: false });
-      game.objects.push({ kind: 'feather', x: LANES[2], z: 584, taken: false });
+      game.objects.push({ kind: 'feather', x: LANES[0], z: 590, taken: false });
       game.lane = 0;
       game.laneX = LANES[0];
+      game.steerVel = -4;
     } else {
-      // chase (cover): big haystack in the middle, cook striking on the
-      // right, side oven on the left, cart behind it, corn centre, knife
-      // falling left, feather right. Turkey steering right into the bend.
-      game.objects.push({ kind: 'bighay', x: 0, z: 574, state: 'live', hit: false, dodged: false });
-      game.objects.push({ kind: 'cook', side: 1, x: 5.3, z: 571, state: 'strike', t: 0.2, hit: false, dodged: false });
-      game.objects.push({ kind: 'sideoven', side: -1, x: -4.0, z: 586, state: 'live', hit: false, dodged: false });
-      game.objects.push({ kind: 'cart', side: -1, x: -3.3, z: 592, state: 'live', hit: false, dodged: false });
-      game.objects.push({ kind: 'corn', x: LANES[1], z: 570, taken: false });
-      game.objects.push({ kind: 'corn', x: LANES[1], z: 574, taken: false });
-      game.objects.push({ kind: 'knife', x: LANES[0], z: 570, y: 2.0, state: 'fall', t: 0, hit: false, dodged: false });
-      game.objects.push({ kind: 'feather', x: LANES[2], z: 584, taken: false });
-      game.objects.push({ kind: 'laundry', x: LANES[1], z: 596, state: 'live', hit: false });
-      game.lane = 1;
-      game.laneX = 1.4;
-      game.steerVel = 6.5;
+      // chase (cover) v4.6 "money shot": the turkey MID-JUMP (jumpY 1.0) in
+      // the right lane, clearing the glowing oven in the centre-left lane.
+      // The turkey is big on screen (7.5 m from the camera), so a same-lane
+      // oven hides behind its tail fan — the jump reads diagonally instead:
+      // turkey right, oven left, cook warning far left, cow far centre-left.
+      // Labels spread by projection (verified with the layout probe):
+      // "!" x~401, HOT! x~537, MOO! x~607. NO laundry here — a fourth label
+      // in the y 290-320 band collides with one of the other three (v4.3
+      // lesson), and the cow shot already carries DUCK! + MOO! together.
+      // NO falling knife either: the cook's raised knife + "!" IS the knife
+      // telegraph, and a falling blade crowded the cow's side.
+      game.jumpY = 1.0;
+      game.objects.push({ kind: 'oven', x: -1.2, z: 568, state: 'live', hit: false, dodged: false });
+      game.objects.push({ kind: 'cook', side: -1, x: -5.3, z: 571, state: 'warn', t: 0, hit: false, dodged: false });
+      game.objects.push({ kind: 'cow', x: 1.2, z: 585, dir: -1, state: 'cross', t: 0.8, legPhase: 2.2, hit: false, dodged: false });
+      game.objects.push({ kind: 'corn', x: 0.6, z: 566, taken: false });
+      game.objects.push({ kind: 'corn', x: 0.6, z: 570, taken: false });
+      game.objects.push({ kind: 'feather', x: LANES[0], z: 584, taken: false });
+      game.lane = 2;
+      game.laneX = LANES[2];
+      game.steerVel = 0;
     }
   }
 

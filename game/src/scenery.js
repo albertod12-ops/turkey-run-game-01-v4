@@ -23,8 +23,8 @@ export const STAGES = [
     skyBottom: '#cfe8f7',
     field: '#69a84f',
     fieldAlt: '#5d9847',
-    road: '#b98a56',
-    roadAlt: '#ad7f4e',
+    road: '#9a6b38',
+    roadAlt: '#8a5f30',
     tree: '#3e7d32',
     treeAlt: '#4c8a3d',
     sun: { x: 0.82, y: 0.13, r: 30, color: '#fff3b0', glow: '255,243,176' },
@@ -40,8 +40,8 @@ export const STAGES = [
     skyBottom: '#bfe3f5',
     field: '#7fae4e',
     fieldAlt: '#719f45',
-    road: '#c0935f',
-    roadAlt: '#b3895a',
+    road: '#96683a',
+    roadAlt: '#875d33',
     tree: '#4a7d2e',
     treeAlt: '#5d8a35',
     sun: { x: 0.5, y: 0.09, r: 34, color: '#fffbe0', glow: '255,251,224' },
@@ -57,8 +57,8 @@ export const STAGES = [
     skyBottom: '#f2a95c',
     field: '#8a7a3e',
     fieldAlt: '#7d6e38',
-    road: '#a87c4f',
-    roadAlt: '#9c7348',
+    road: '#8a5f31',
+    roadAlt: '#7c552b',
     tree: '#6b5d24',
     treeAlt: '#7a6a2c',
     sun: { x: 0.16, y: 0.17, r: 38, color: '#ffb347', glow: '255,179,71' },
@@ -260,16 +260,19 @@ export function drawGround(ctx, cam, stage, turkeyZ) {
       const fx = c + (fp > 0.84 ? 1 : -1) * (ROAD_HALF + 3 + hash1(Math.floor(z / step) + 131) * 18);
       groundQuad(ctx, cam, fx - 0.9, fx + 0.9, z0 + 0.6, z0 + 3.0, 0.004, mixHex(stage.field, '#2e5d23', 0.18));
     }
-    // Lane dashes on the two lane borders.
+    // Lane dashes on the two lane borders — light tan earth, never white:
+    // the user asked for a brown dirt road, so the markings stay in the
+    // brown family while still reading as lane markers.
     if (band) {
-      groundQuad(ctx, cam, c - 1.28, c - 1.12, z0, z1, 0.01, '#f5e9c8');
-      groundQuad(ctx, cam, c + 1.12, c + 1.28, z0, z1, 0.01, '#f5e9c8');
+      groundQuad(ctx, cam, c - 1.28, c - 1.12, z0, z1, 0.01, '#e8c98f');
+      groundQuad(ctx, cam, c + 1.12, c + 1.28, z0, z1, 0.01, '#e8c98f');
     }
-    // Road edge lines, drawn per band so they follow the bends.
+    // Road edge lines, drawn per band so they follow the bends — dark
+    // brown, the outer border of the dirt road.
     const c0 = roadCenterAt(z0);
     const c1 = roadCenterAt(z1);
-    worldLine(ctx, cam, c0 - ROAD_HALF, 0.02, z0, c1 - ROAD_HALF, 0.02, z1, 0.09, '#f5e9c8');
-    worldLine(ctx, cam, c0 + ROAD_HALF, 0.02, z0, c1 + ROAD_HALF, 0.02, z1, 0.09, '#f5e9c8');
+    worldLine(ctx, cam, c0 - ROAD_HALF, 0.02, z0, c1 - ROAD_HALF, 0.02, z1, 0.09, '#5f3d1e');
+    worldLine(ctx, cam, c0 + ROAD_HALF, 0.02, z0, c1 + ROAD_HALF, 0.02, z1, 0.09, '#5f3d1e');
   }
 }
 

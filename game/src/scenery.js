@@ -1,6 +1,14 @@
 // The farm the turkey runs through: sky, ground, road, fences, trees, barns
 // and clouds, in three stages that grow warmer and busier as the run goes on.
-import { groundQuad, project, worldLine, billboardCircle, mixHex, hash1, groundShadowSun, radialGlow } from './render3d.js';
+//
+// v4.9: the environment (ground, fences, trees, barns, windmill) is built as
+// WebGL triangles (gl3d.js) instead of flat Canvas 2D shapes — smooth
+// Lambert shading, soft shadows and distance fog, so the farm reads as 3D.
+// The sky, leaves, characters, props, light effects and HUD stay Canvas 2D.
+// Staging, positions and the palette are unchanged from v4.8; only the
+// rendering of the environment is smooth now.
+import { project, mixHex, hash1, radialGlow } from './render3d.js';
+import { tri, quad, quad4, box, frustum, beam, cylinder, sphere, pyramid, shadowFan, hexRgb, mixRgb } from './gl3d.js';
 import { mulberry32 } from './rng.js';
 
 // How much a colour fades toward the stage haze at a given depth:
@@ -144,7 +152,7 @@ export function makeScenery(seed) {
 }
 
 // Paint the sky: a vertical gradient, the sun with a halo, layered clouds
-// with shaded undersides, and birds drifting across.
+// with shaded undersides, and birds drifting across. (Canvas 2D, unchanged.)
 export function drawSky(ctx, cam, stage, time, scenery) {
   const g = ctx.createLinearGradient(0, 0, 0, cam.horizonY + 40);
   g.addColorStop(0, stage.skyTop);
@@ -202,78 +210,133 @@ export function drawSky(ctx, cam, stage, time, scenery) {
   }
 }
 
-// Paint the ground: fields either side of the road, the road itself with
-// alternating segments and lane dashes, far to near so nearer wins.
+// ------------------------------------------------------------ GL emitters
+// Every draw* below appends triangles to the frame's list instead of
+// painting on a 2D context. Colours are per-vertex, faded toward the stage
+// haze with depth, so the ground has no banding and the trees are smooth
+// shaded volumes instead of flat circles.
+
+const UP = [0, 1, 0];
+const TAG_GROUND = [1, 0, 1]; // terrain: value-noise mottle in the shader
+const TAG_CLEAN = [1, 0, 0]; // clean paint: no noise
+
+// A ground colour at depth z: the base colour faded toward the haze, with a
+// slow smooth variation along the road (never the hard alternating bands
+// the 2D renderer used — those read as stripes).
+function groundCol(stage, cam, hex, z) {
+  const f = hazeT(cam, z);
+  const c = mixRgb(hexRgb(hex), hexRgb(stage.haze), f);
+  const v = 1 + 0.035 * Math.sin(z * 0.33) + 0.025 * Math.sin(z * 0.11 + 2.1);
+  return [c[0] * v, c[1] * v, c[2] * v];
+}
+
+function fadeCol(stage, cam, hex, z) {
+  return mixRgb(hexRgb(hex), hexRgb(stage.haze), hazeT(cam, z));
+}
+
+// Emit the ground: fields either side of the road, the road itself with
+// wheel ruts, stones, tufts, dirt patches, lane dashes and edge lines.
 // Every band follows the road centre at its own depth, so the road bends.
-// Wheel ruts, stones and grass tufts make the dirt read as a real farm road.
-export function drawGround(ctx, cam, stage, turkeyZ) {
+// Small features sit a few centimetres above the surface so the depth
+// buffer keeps them visible instead of z-fighting the ground.
+export function drawGround(list, cam, stage, turkeyZ) {
   const zNear = Math.max(0, Math.floor(turkeyZ - 9));
   const zFar = turkeyZ + 132;
   const step = 4;
+  const rutCol = mixHex(stage.road, '#6b4423', 0.35);
   for (let z = zFar; z > zNear; z -= step) {
     const band = Math.floor(z / step) % 2 === 0;
     const z0 = z - step;
     const z1 = z;
-    const c = roadCenterAt((z0 + z1) / 2);
-    // Fields.
-    groundQuad(ctx, cam, c - FIELD_EDGE, c - ROAD_HALF, z0, z1, 0, band ? stage.field : stage.fieldAlt);
-    groundQuad(ctx, cam, c + ROAD_HALF, c + FIELD_EDGE, z0, z1, 0, band ? stage.field : stage.fieldAlt);
-    // Road.
-    groundQuad(ctx, cam, c - ROAD_HALF, c + ROAD_HALF, z0, z1, 0, band ? stage.road : stage.roadAlt);
+    const c0 = roadCenterAt(z0);
+    const c1 = roadCenterAt(z1);
+    const cm = roadCenterAt((z0 + z1) / 2);
+    // Fields, left and right.
+    quad4(list,
+      [c0 - FIELD_EDGE, 0, z0], [c0 - ROAD_HALF, 0, z0], [c1 - ROAD_HALF, 0, z1], [c1 - FIELD_EDGE, 0, z1], UP,
+      groundCol(stage, cam, stage.field, z0), groundCol(stage, cam, stage.field, z0),
+      groundCol(stage, cam, stage.field, z1), groundCol(stage, cam, stage.field, z1), TAG_GROUND);
+    quad4(list,
+      [c0 + ROAD_HALF, 0, z0], [c0 + FIELD_EDGE, 0, z0], [c1 + FIELD_EDGE, 0, z1], [c1 + ROAD_HALF, 0, z1], UP,
+      groundCol(stage, cam, stage.field, z0), groundCol(stage, cam, stage.field, z0),
+      groundCol(stage, cam, stage.field, z1), groundCol(stage, cam, stage.field, z1), TAG_GROUND);
+    // Road, split in two halves so the centre reads slightly lighter than
+    // the edges (a crowned dirt road catching the sun).
+    const rc = (zz, edge) => {
+      const c = groundCol(stage, cam, stage.road, zz);
+      const m = edge ? 0.94 : 1.05;
+      return [c[0] * m, c[1] * m, c[2] * m];
+    };
+    quad4(list,
+      [c0 - ROAD_HALF, 0, z0], [cm, 0, z0], [cm, 0, z1], [c1 - ROAD_HALF, 0, z1], UP,
+      rc(z0, true), rc(z0, false), rc(z1, false), rc(z1, true), TAG_GROUND);
+    quad4(list,
+      [cm, 0, z0], [c0 + ROAD_HALF, 0, z0], [c1 + ROAD_HALF, 0, z1], [cm, 0, z1], UP,
+      rc(z0, false), rc(z0, true), rc(z1, true), rc(z1, false), TAG_GROUND);
     // Wheel ruts: two darker worn strips where cart wheels run.
-    groundQuad(ctx, cam, c - 1.15, c - 0.75, z0, z1, 0.005, mixHex(stage.road, '#6b4423', 0.35));
-    groundQuad(ctx, cam, c + 0.75, c + 1.15, z0, z1, 0.005, mixHex(stage.road, '#6b4423', 0.35));
+    const rut = (zz) => groundCol(stage, cam, rutCol, zz);
+    quad4(list,
+      [c0 - 1.15, 0.015, z0], [c0 - 0.75, 0.015, z0], [c1 - 0.75, 0.015, z1], [c1 - 1.15, 0.015, z1], UP,
+      rut(z0), rut(z0), rut(z1), rut(z1), TAG_GROUND);
+    quad4(list,
+      [c0 + 0.75, 0.015, z0], [c0 + 1.15, 0.015, z0], [c1 + 1.15, 0.015, z1], [c1 + 0.75, 0.015, z1], UP,
+      rut(z0), rut(z0), rut(z1), rut(z1), TAG_GROUND);
     // Stones in the dirt, placed by a hash of the band so they never flicker.
-    // Small and soft-toned, so they read as pebbles, not tiles.
     const h = hash1(Math.floor(z / step));
     if (h > 0.45) {
-      const sx = c - 2.6 + h * 5.2;
-      groundQuad(ctx, cam, sx - 0.07, sx + 0.07, z0 + 1.2, z0 + 1.35, 0.006, mixHex(stage.road, '#4a3421', 0.3));
+      const sx = cm - 2.6 + h * 5.2;
+      const sc = groundCol(stage, cam, mixHex(stage.road, '#4a3421', 0.3), z0 + 1.2);
+      quad(list, [sx - 0.07, 0.02, z0 + 1.2], [sx + 0.07, 0.02, z0 + 1.2], [sx + 0.07, 0.02, z0 + 1.35], [sx - 0.07, 0.02, z0 + 1.35], UP, sc, TAG_GROUND);
     }
     if (h > 0.8) {
-      const sx = c - 2.2 + hash1(Math.floor(z / step) + 7) * 4.4;
-      groundQuad(ctx, cam, sx - 0.05, sx + 0.05, z0 + 2.6, z0 + 2.72, 0.006, mixHex(stage.road, '#e8d5a8', 0.25));
+      const sx = cm - 2.2 + hash1(Math.floor(z / step) + 7) * 4.4;
+      const sc = groundCol(stage, cam, mixHex(stage.road, '#e8d5a8', 0.25), z0 + 2.6);
+      quad(list, [sx - 0.05, 0.02, z0 + 2.6], [sx + 0.05, 0.02, z0 + 2.6], [sx + 0.05, 0.02, z0 + 2.72], [sx - 0.05, 0.02, z0 + 2.72], UP, sc, TAG_GROUND);
     }
     // Grass tufts along both road edges.
     const g1 = hash1(Math.floor(z / step) + 31);
     if (g1 > 0.35) {
-      const gx = c + (g1 > 0.67 ? 1 : -1) * (ROAD_HALF + 0.5 + hash1(Math.floor(z / step) + 53) * 1.2);
-      groundQuad(ctx, cam, gx - 0.14, gx + 0.14, z0 + 0.8, z0 + 2.2, 0.006, mixHex(stage.field, '#2e5d23', 0.45));
+      const gx = cm + (g1 > 0.67 ? 1 : -1) * (ROAD_HALF + 0.5 + hash1(Math.floor(z / step) + 53) * 1.2);
+      const gc = groundCol(stage, cam, mixHex(stage.field, '#2e5d23', 0.45), z0 + 0.8);
+      quad(list, [gx - 0.14, 0.02, z0 + 0.8], [gx + 0.14, 0.02, z0 + 0.8], [gx + 0.14, 0.02, z0 + 2.2], [gx - 0.14, 0.02, z0 + 2.2], UP, gc, TAG_GROUND);
     }
     // Dirt patches: two layered quads (a wide faint one, a smaller
     // slightly darker one inside) so the edge reads as worn dirt, never
     // as a hard-edged dark slab. Hash-placed so they never flicker.
     const dp = hash1(Math.floor(z / step) + 91);
     if (dp > 0.68) {
-      const px = c - 2.2 + hash1(Math.floor(z / step) + 97) * 4.4;
+      const px = cm - 2.2 + hash1(Math.floor(z / step) + 97) * 4.4;
       const pw = 0.35 + hash1(Math.floor(z / step) + 103) * 0.55;
-      groundQuad(ctx, cam, px - pw, px + pw, z0 + 0.8, z0 + 2.2, 0.004, mixHex(stage.road, '#5a3d22', 0.12));
-      groundQuad(ctx, cam, px - pw * 0.55, px + pw * 0.55, z0 + 1.1, z0 + 2.0, 0.0045, mixHex(stage.road, '#5a3d22', 0.18));
+      const pc1 = groundCol(stage, cam, mixHex(stage.road, '#5a3d22', 0.12), z0 + 0.8);
+      const pc2 = groundCol(stage, cam, mixHex(stage.road, '#5a3d22', 0.18), z0 + 1.1);
+      quad(list, [px - pw, 0.012, z0 + 0.8], [px + pw, 0.012, z0 + 0.8], [px + pw, 0.012, z0 + 2.2], [px - pw, 0.012, z0 + 2.2], UP, pc1, TAG_GROUND);
+      quad(list, [px - pw * 0.55, 0.015, z0 + 1.1], [px + pw * 0.55, 0.015, z0 + 1.1], [px + pw * 0.55, 0.015, z0 + 2.0], [px - pw * 0.55, 0.015, z0 + 2.0], UP, pc2, TAG_GROUND);
     }
     if (dp > 0.88) {
-      const px2 = c - 2.0 + hash1(Math.floor(z / step) + 113) * 4.0;
-      groundQuad(ctx, cam, px2 - 0.3, px2 + 0.3, z0 + 2.0, z0 + 3.0, 0.004, mixHex(stage.road, '#e8d5a8', 0.18));
+      const px2 = cm - 2.0 + hash1(Math.floor(z / step) + 113) * 4.0;
+      const pc = groundCol(stage, cam, mixHex(stage.road, '#e8d5a8', 0.18), z0 + 2.0);
+      quad(list, [px2 - 0.3, 0.012, z0 + 2.0], [px2 + 0.3, 0.012, z0 + 2.0], [px2 + 0.3, 0.012, z0 + 3.0], [px2 - 0.3, 0.012, z0 + 3.0], UP, pc, TAG_GROUND);
     }
-    // A grass patch in the field, darker than its band, for the same reason.
+    // A grass patch in the field, darker than its band.
     const fp = hash1(Math.floor(z / step) + 127);
     if (fp > 0.68) {
-      const fx = c + (fp > 0.84 ? 1 : -1) * (ROAD_HALF + 3 + hash1(Math.floor(z / step) + 131) * 18);
-      groundQuad(ctx, cam, fx - 0.9, fx + 0.9, z0 + 0.6, z0 + 3.0, 0.004, mixHex(stage.field, '#2e5d23', 0.18));
+      const fx = cm + (fp > 0.84 ? 1 : -1) * (ROAD_HALF + 3 + hash1(Math.floor(z / step) + 131) * 18);
+      const fc = groundCol(stage, cam, mixHex(stage.field, '#2e5d23', 0.18), z0 + 0.6);
+      quad(list, [fx - 0.9, 0.012, z0 + 0.6], [fx + 0.9, 0.012, z0 + 0.6], [fx + 0.9, 0.012, z0 + 3.0], [fx - 0.9, 0.012, z0 + 3.0], UP, fc, TAG_GROUND);
     }
     // Lane dashes on the two lane borders — earth brown, clearly darker
     // than the road surface so they read as BROWN lane markers, never
-    // white/cream: v4.7's pale '#e8c98f' still read as white in the render
-    // (user, 28 Nov 10:48 WIB), so v4.8 goes darker, '#7a4a1f'.
+    // white/cream (v4.8, '#7a4a1f'). Only on alternating bands: a dashed line.
     if (band) {
-      groundQuad(ctx, cam, c - 1.28, c - 1.12, z0, z1, 0.01, '#7a4a1f');
-      groundQuad(ctx, cam, c + 1.12, c + 1.28, z0, z1, 0.01, '#7a4a1f');
+      const dc = fadeCol(stage, cam, '#7a4a1f', (z0 + z1) / 2);
+      quad(list, [c0 - 1.28, 0.03, z0], [c0 - 1.12, 0.03, z0], [c1 - 1.12, 0.03, z1], [c1 - 1.28, 0.03, z1], UP, dc, TAG_CLEAN);
+      quad(list, [c0 + 1.12, 0.03, z0], [c0 + 1.28, 0.03, z0], [c1 + 1.28, 0.03, z1], [c1 + 1.12, 0.03, z1], UP, dc, TAG_CLEAN);
     }
     // Road edge lines, drawn per band so they follow the bends — dark
     // brown, the outer border of the dirt road.
-    const c0 = roadCenterAt(z0);
-    const c1 = roadCenterAt(z1);
-    worldLine(ctx, cam, c0 - ROAD_HALF, 0.02, z0, c1 - ROAD_HALF, 0.02, z1, 0.09, '#5f3d1e');
-    worldLine(ctx, cam, c0 + ROAD_HALF, 0.02, z0, c1 + ROAD_HALF, 0.02, z1, 0.09, '#5f3d1e');
+    const ec = fadeCol(stage, cam, '#5f3d1e', (z0 + z1) / 2);
+    quad(list, [c0 - ROAD_HALF - 0.045, 0.04, z0], [c0 - ROAD_HALF + 0.045, 0.04, z0], [c1 - ROAD_HALF + 0.045, 0.04, z1], [c1 - ROAD_HALF - 0.045, 0.04, z1], UP, ec, TAG_CLEAN);
+    quad(list, [c0 + ROAD_HALF - 0.045, 0.04, z0], [c0 + ROAD_HALF + 0.045, 0.04, z0], [c1 + ROAD_HALF + 0.045, 0.04, z1], [c1 + ROAD_HALF - 0.045, 0.04, z1], UP, ec, TAG_CLEAN);
   }
 }
 
@@ -281,10 +344,12 @@ export function drawGround(ctx, cam, stage, turkeyZ) {
 // every 5 m, all following the road bends, so the fences read clearly in
 // every shot as the visual border of the road. Rails weather differently
 // per segment (grey-brown variation) and fade toward the haze with distance.
-export function drawFences(ctx, cam, turkeyZ, stage) {
+export function drawFences(list, cam, turkeyZ, stage) {
   const zNear = Math.max(0, Math.floor(turkeyZ - 9));
   const zFar = turkeyZ + 130;
   const seg = 5;
+  const shadeLen = Math.hypot(stage.shade.dx, stage.shade.dz);
+  const rot = Math.atan2(stage.shade.dz, stage.shade.dx);
   for (let z = zFar; z > zNear; z -= seg) {
     const z0 = Math.max(zNear, z - seg);
     const z1 = z;
@@ -292,179 +357,162 @@ export function drawFences(ctx, cam, turkeyZ, stage) {
     const c1 = roadCenterAt(z1);
     const fade = hazeT(cam, z1);
     const wob = hash1(Math.floor(z / seg));
-    const railCol = mixHex(mixHex('#8a5f38', '#6e6a58', wob * 0.6), stage.haze, fade);
-    const postCol = mixHex(mixHex('#7a5230', '#5e5248', wob * 0.5), stage.haze, fade);
+    const railCol = mixRgb(mixRgb(hexRgb('#8a5f38'), hexRgb('#6e6a58'), wob * 0.6), hexRgb(stage.haze), fade);
+    const postCol = mixRgb(mixRgb(hexRgb('#7a5230'), hexRgb('#5e5248'), wob * 0.5), hexRgb(stage.haze), fade);
+    const capCol = mixRgb(hexRgb('#5e3d22'), hexRgb(stage.haze), fade);
     for (const side of [-1, 1]) {
       const x0 = c0 + side * 4.4;
       const x1 = c1 + side * 4.4;
       // Two rails.
-      worldLine(ctx, cam, x0, 0.55, z0, x1, 0.55, z1, 0.11, railCol);
-      worldLine(ctx, cam, x0, 0.98, z0, x1, 0.98, z1, 0.11, railCol);
+      beam(list, x0, 0.55, z0, x1, 0.55, z1, 0.11, railCol, TAG_CLEAN);
+      beam(list, x0, 0.98, z0, x1, 0.98, z1, 0.11, railCol, TAG_CLEAN);
       // Post at the near end of the segment, with a cap and a soft shadow.
-      worldLine(ctx, cam, x0, 0, z0, x0, 1.12, z0, 0.15, postCol);
-      const cap = project(cam, x0, 1.16, z0);
-      if (cap) {
-        ctx.fillStyle = mixHex('#5e3d22', stage.haze, fade);
-        ctx.beginPath();
-        ctx.arc(cap.sx, cap.sy, Math.max(1.5, 0.11 * cap.s), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      groundShadowSun(ctx, cam, x0, z0, 0.28, 0.2, 0.22, { dx: stage.shade.dx * 0.7, dz: stage.shade.dz * 0.7 });
+      beam(list, x0, 0, z0, x0, 1.12, z0, 0.15, postCol, TAG_CLEAN);
+      sphere(list, x0, 1.16, z0, 0.11, 0.11, 0.11, capCol, capCol, 6, 8, TAG_CLEAN);
+      shadowFan(list, x0 + stage.shade.dx * 0.35, z0 + stage.shade.dz * 0.35,
+        0.28 + shadeLen * 0.7 * 0.55, 0.2, rot, 0.22, 0.02);
     }
   }
 }
 
 // One tree: trunk and a three-ball canopy, apples in the orchard stage.
 // The tree stands at its offset from the road centre, so it follows bends.
-// Canopy has three green tones + a sunlit highlight; distant trees fade
-// toward the haze, and every tree casts a soft shadow away from the sun.
-export function drawTree(ctx, cam, tree, stage) {
+// The canopy is three smooth-shaded spheres (Lambert + a top-to-bottom
+// colour blend), distant trees fade toward the haze, and every tree casts
+// a soft shadow away from the sun.
+export function drawTree(list, cam, tree, stage) {
   const wx = roadCenterAt(tree.z) + tree.xOff;
-  const base = project(cam, wx, 0, tree.z);
-  if (!base) return;
-  const s = base.s;
   const fade = hazeT(cam, tree.z);
-  groundShadowSun(ctx, cam, wx, tree.z, 1.1 * tree.size, 0.8 * tree.size, 0.28, stage.shade);
-  // Trunk, shaded on the side away from the sun.
-  ctx.fillStyle = mixHex('#6b4423', stage.haze, fade);
-  ctx.fillRect(base.sx - 0.09 * s, base.sy - 0.85 * s, 0.18 * s, 0.85 * s);
-  ctx.fillStyle = mixHex('#54331a', stage.haze, fade);
-  ctx.fillRect(base.sx + 0.02 * s, base.sy - 0.85 * s, 0.07 * s, 0.85 * s);
-  // Canopy: dark base, mid tone, sunlit highlight.
-  const cy = base.sy - (0.85 + tree.size * 0.55) * s;
-  const r = tree.size * 0.85 * s;
-  ctx.fillStyle = mixHex(stage.tree, stage.haze, fade);
-  ctx.beginPath();
-  ctx.arc(base.sx, cy, r, 0, Math.PI * 2);
-  ctx.arc(base.sx - r * 0.7, cy + r * 0.35, r * 0.7, 0, Math.PI * 2);
-  ctx.arc(base.sx + r * 0.7, cy + r * 0.35, r * 0.7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = mixHex(stage.treeAlt, stage.haze, fade);
-  ctx.beginPath();
-  ctx.arc(base.sx - r * 0.3, cy - r * 0.35, r * 0.45, 0, Math.PI * 2);
-  ctx.arc(base.sx + r * 0.45, cy + r * 0.2, r * 0.38, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = mixHex('#cfe08a', stage.haze, fade);
-  ctx.beginPath();
-  ctx.arc(base.sx - r * 0.35, cy - r * 0.55, r * 0.28, 0, Math.PI * 2);
-  ctx.fill();
-  // Apples.
+  const haze = hexRgb(stage.haze);
+  const shadeLen = Math.hypot(stage.shade.dx, stage.shade.dz);
+  const rot = Math.atan2(stage.shade.dz, stage.shade.dx);
+  shadowFan(list, wx + stage.shade.dx * 0.5, tree.z + stage.shade.dz * 0.5,
+    1.1 * tree.size + shadeLen * 0.55, 0.8 * tree.size, rot, 0.28, 0.02);
+  // Trunk, shaded on the side away from the sun by the Lambert term.
+  const trunkCol = mixRgb(hexRgb('#6b4423'), haze, fade);
+  cylinder(list, wx, 0, tree.z, 0.13 * tree.size, 0.09 * tree.size, 0.85 * tree.size, trunkCol, trunkCol, 8, TAG_CLEAN);
+  // Canopy: dark base, mid tone, sunlit highlight — the sphere's own
+  // top-to-bottom colour blend plus Lambert do the shading.
+  const cy = 0.85 + tree.size * 0.55;
+  const r = tree.size * 0.85;
+  const treeCol = mixRgb(hexRgb(stage.tree), haze, fade);
+  const treeAlt = mixRgb(hexRgb(stage.treeAlt), haze, fade);
+  const hiCol = mixRgb(hexRgb('#cfe08a'), haze, fade);
+  sphere(list, wx, cy, tree.z, r, r, r, treeAlt, treeCol, 8, 12, TAG_CLEAN);
+  sphere(list, wx - r * 0.7, cy + r * 0.35, tree.z, r * 0.7, r * 0.7, r * 0.7, treeAlt, treeCol, 6, 10, TAG_CLEAN);
+  sphere(list, wx + r * 0.7, cy + r * 0.35, tree.z, r * 0.7, r * 0.7, r * 0.7, treeAlt, treeCol, 6, 10, TAG_CLEAN);
+  sphere(list, wx - r * 0.35, cy + r * 0.55, tree.z, r * 0.28, r * 0.28, r * 0.28, hiCol, hiCol, 6, 8, TAG_CLEAN);
+  // Apples, on the camera-facing side of the canopy.
   if (tree.apple) {
-    ctx.fillStyle = mixHex('#d23b2e', stage.haze, fade);
+    const apCol = mixRgb(hexRgb('#d23b2e'), haze, fade);
     for (let i = 0; i < 4; i++) {
       const a = tree.seed * 6.28 + i * 1.7;
-      ctx.beginPath();
-      ctx.arc(base.sx + Math.cos(a) * r * 0.6, cy + Math.sin(a) * r * 0.45, Math.max(1.5, 0.07 * s), 0, Math.PI * 2);
-      ctx.fill();
+      sphere(list, wx + Math.cos(a) * r * 0.6, cy - Math.sin(a) * r * 0.45, tree.z - r * 0.55,
+        0.07, 0.07, 0.07, apCol, apCol, 6, 8, TAG_CLEAN);
     }
   }
 }
 
 // A barn: red box with a white-trimmed door and a pitched roof, wooden
 // plank lines, a shaded side and a soft shadow. Distant barns fade to haze.
-export function drawBarn(ctx, cam, barn, stage) {
+export function drawBarn(list, cam, barn, stage) {
   const wx = roadCenterAt(barn.z) + barn.xOff;
-  const front = project(cam, wx, 0, barn.z);
-  if (!front) return;
-  const s = front.s;
   const fade = hazeT(cam, barn.z);
-  groundShadowSun(ctx, cam, wx, barn.z, barn.w * 0.7, barn.d * 0.4, 0.3, { dx: stage.shade.dx * 1.4, dz: stage.shade.dz * 1.4 });
-  const w = barn.w * s;
-  const h = barn.h * s;
-  const x0 = front.sx - w / 2;
-  const y0 = front.sy - h;
+  const haze = hexRgb(stage.haze);
+  const shadeLen = Math.hypot(stage.shade.dx * 1.4, stage.shade.dz * 1.4);
+  const rot = Math.atan2(stage.shade.dz, stage.shade.dx);
+  shadowFan(list, wx + stage.shade.dx * 0.7, barn.z + stage.shade.dz * 0.7,
+    barn.w * 0.7 + shadeLen * 0.55, barn.d * 0.4, rot, 0.3, 0.02);
+  const body = mixRgb(hexRgb('#a63a2a'), haze, fade);
+  const bodyDark = mixRgb(hexRgb('#7c2d1e'), haze, fade);
+  const roofCol = mixRgb(hexRgb('#5e2f22'), haze, fade);
+  const trimCol = mixRgb(hexRgb('#f5e9c8'), haze, fade);
+  const w = barn.w;
+  const h = barn.h;
+  const d = barn.d;
+  const z0 = barn.z - d / 2;
+  const z1 = barn.z + d / 2;
   // Body.
-  ctx.fillStyle = mixHex('#a63a2a', stage.haze, fade);
-  ctx.fillRect(x0, y0, w, h);
-  // Plank lines.
-  ctx.strokeStyle = mixHex('#7c2d1e', stage.haze, fade);
-  ctx.lineWidth = Math.max(1, 0.02 * s);
+  box(list, wx, h / 2, barn.z, w, h, d, { top: bodyDark, side: bodyDark, front: body }, TAG_CLEAN);
+  // Roof: a gable prism — two sloped quads and two gable triangles.
+  const y0 = h;
+  const yR = h + h * 0.55;
+  const x0 = wx - w * 0.58;
+  const x1 = wx + w * 0.58;
+  const nL = [-0.55 * h, 0.58 * w, 0];
+  const nR = [0.55 * h, 0.58 * w, 0];
+  const nl = Math.hypot(nL[0], nL[1]) || 1;
+  const nr = Math.hypot(nR[0], nR[1]) || 1;
+  const nLv = [nL[0] / nl, nL[1] / nl, 0];
+  const nRv = [nR[0] / nr, nR[1] / nr, 0];
+  quad(list, [x0, y0, z0], [x0, y0, z1], [wx, yR, z1], [wx, yR, z0], nLv, roofCol, TAG_CLEAN);
+  quad(list, [x1, y0, z1], [x1, y0, z0], [wx, yR, z0], [wx, yR, z1], nRv, roofCol, TAG_CLEAN);
+  tri(list, [x0, y0, z0], [wx, yR, z0], [x1, y0, z0], [0, 0, -1], [0, 0, -1], [0, 0, -1], bodyDark, bodyDark, bodyDark, TAG_CLEAN);
+  tri(list, [x1, y0, z1], [wx, yR, z1], [x0, y0, z1], [0, 0, 1], [0, 0, 1], [0, 0, 1], bodyDark, bodyDark, bodyDark, TAG_CLEAN);
+  // Door with white cross trim, slightly in front of the front face.
+  const dz = z0 - 0.02;
+  const dw = w * 0.28;
+  const dx0 = wx - dw / 2;
+  const dx1 = wx + dw / 2;
+  const dy0 = h * 0.45;
+  const dy1 = h;
+  quad(list, [dx0, dy0, dz], [dx1, dy0, dz], [dx1, dy1, dz], [dx0, dy1, dz], [0, 0, -1], bodyDark, TAG_CLEAN);
+  const tz = dz - 0.01;
+  // Trim frame: four thin quads around the door.
+  quad(list, [dx0 - 0.03, dy0, tz], [dx1 + 0.03, dy0, tz], [dx1 + 0.03, dy0 + 0.05, tz], [dx0 - 0.03, dy0 + 0.05, tz], [0, 0, -1], trimCol, TAG_CLEAN);
+  quad(list, [dx0 - 0.03, dy1 - 0.05, tz], [dx1 + 0.03, dy1 - 0.05, tz], [dx1 + 0.03, dy1, tz], [dx0 - 0.03, dy1, tz], [0, 0, -1], trimCol, TAG_CLEAN);
+  quad(list, [dx0 - 0.03, dy0, tz], [dx0 + 0.02, dy0, tz], [dx0 + 0.02, dy1, tz], [dx0 - 0.03, dy1, tz], [0, 0, -1], trimCol, TAG_CLEAN);
+  quad(list, [dx1 - 0.02, dy0, tz], [dx1 + 0.03, dy0, tz], [dx1 + 0.03, dy1, tz], [dx1 - 0.02, dy1, tz], [0, 0, -1], trimCol, TAG_CLEAN);
+  // Cross braces on the door.
+  beam(list, dx0, dy0, tz, dx1, dy1, tz, 0.05, trimCol, TAG_CLEAN);
+  beam(list, dx1, dy0, tz, dx0, dy1, tz, 0.05, trimCol, TAG_CLEAN);
+  // Plank lines across the front face.
   for (let i = 1; i < 5; i++) {
-    const py = y0 + (h * i) / 5;
-    ctx.beginPath();
-    ctx.moveTo(x0, py);
-    ctx.lineTo(x0 + w, py);
-    ctx.stroke();
+    const py = (h * i) / 5;
+    quad(list, [wx - w / 2, py - 0.01, dz], [wx + w / 2, py - 0.01, dz], [wx + w / 2, py + 0.01, dz], [wx - w / 2, py + 0.01, dz], [0, 0, -1], bodyDark, TAG_CLEAN);
   }
-  // Shaded right side.
-  ctx.fillStyle = mixHex('#7c2d1e', stage.haze, fade);
-  ctx.fillRect(x0 + w * 0.82, y0, w * 0.18, h);
-  // Roof: a triangle above the body.
-  ctx.fillStyle = mixHex('#5e2f22', stage.haze, fade);
-  ctx.beginPath();
-  ctx.moveTo(x0 - w * 0.08, y0);
-  ctx.lineTo(x0 + w / 2, y0 - h * 0.55);
-  ctx.lineTo(x0 + w * 1.08, y0);
-  ctx.closePath();
-  ctx.fill();
-  // Door with white cross trim.
-  ctx.fillStyle = mixHex('#7c2d1e', stage.haze, fade);
-  ctx.fillRect(x0 + w * 0.36, y0 + h * 0.45, w * 0.28, h * 0.55);
-  ctx.strokeStyle = '#f5e9c8';
-  ctx.lineWidth = Math.max(1, 0.04 * s);
-  ctx.strokeRect(x0 + w * 0.36, y0 + h * 0.45, w * 0.28, h * 0.55);
-  ctx.beginPath();
-  ctx.moveTo(x0 + w * 0.36, y0 + h * 0.45);
-  ctx.lineTo(x0 + w * 0.64, y0 + h);
-  ctx.moveTo(x0 + w * 0.64, y0 + h * 0.45);
-  ctx.lineTo(x0 + w * 0.36, y0 + h);
-  ctx.stroke();
 }
 
 // A windmill in the distance: a tapering tower and four blades turning
 // slowly with time. A far landmark that gives the road depth.
-export function drawWindmill(ctx, cam, mill, stage, time) {
+export function drawWindmill(list, cam, mill, stage, time) {
   const wx = roadCenterAt(mill.z) + mill.xOff;
-  const base = project(cam, wx, 0, mill.z);
-  if (!base) return;
-  const s = base.s;
   const fade = hazeT(cam, mill.z);
-  groundShadowSun(ctx, cam, wx, mill.z, 2.2, 1.4, 0.25, { dx: stage.shade.dx * 1.6, dz: stage.shade.dz * 1.6 });
-  const w = 2.2 * s;
-  const h = mill.h * s;
-  const hubX = base.sx;
-  const hubY = base.sy - h * 0.82;
-  // Tower.
-  ctx.fillStyle = mixHex('#c9b18a', stage.haze, fade);
-  ctx.beginPath();
-  ctx.moveTo(base.sx - w * 0.5, base.sy);
-  ctx.lineTo(base.sx - w * 0.22, base.sy - h * 0.8);
-  ctx.lineTo(base.sx + w * 0.22, base.sy - h * 0.8);
-  ctx.lineTo(base.sx + w * 0.5, base.sy);
-  ctx.closePath();
-  ctx.fill();
+  const haze = hexRgb(stage.haze);
+  const shadeLen = Math.hypot(stage.shade.dx * 1.6, stage.shade.dz * 1.6);
+  const rot = Math.atan2(stage.shade.dz, stage.shade.dx);
+  shadowFan(list, wx + stage.shade.dx * 0.8, mill.z + stage.shade.dz * 0.8,
+    2.2 + shadeLen * 0.55, 1.4, rot, 0.25, 0.02);
+  const towerCol = mixRgb(hexRgb('#c9b18a'), haze, fade);
+  const capCol = mixRgb(hexRgb('#8a5f38'), haze, fade);
+  const bladeCol = mixRgb(hexRgb('#f5f0e6'), haze, fade);
+  const sailCol = mixRgb(hexRgb('#e8dcc0'), haze, fade);
+  const hubCol = mixRgb(hexRgb('#6b4423'), haze, fade);
+  // Tower: a tapered box, 2.2 m at the base, 0.98 m at the top, 11.2 m tall.
+  frustum(list, wx, 0, mill.z, 2.2, 0.98, 11.2, 2.2, 0.98, { top: towerCol, side: towerCol, front: towerCol }, TAG_CLEAN);
   // Cap.
-  ctx.fillStyle = mixHex('#8a5f38', stage.haze, fade);
-  ctx.beginPath();
-  ctx.moveTo(base.sx - w * 0.26, base.sy - h * 0.8);
-  ctx.lineTo(base.sx, base.sy - h);
-  ctx.lineTo(base.sx + w * 0.26, base.sy - h * 0.8);
-  ctx.closePath();
-  ctx.fill();
-  // Four blades, turning with time.
-  const bladeLen = 3.4 * s;
+  pyramid(list, wx, 11.2, mill.z, 1.14, 2.8, 1.14, capCol, TAG_CLEAN);
+  // Four blades, turning with time, in the plane just in front of the tower.
+  const hubX = wx;
+  const hubY = mill.h * 0.82;
+  const hubZ = mill.z - 0.6;
+  const bladeLen = 3.4;
   const ang0 = time * 0.5 + mill.z;
-  ctx.strokeStyle = mixHex('#f5f0e6', stage.haze, fade);
-  ctx.lineWidth = Math.max(1.5, 0.09 * s);
   for (let i = 0; i < 4; i++) {
     const a = ang0 + (i * Math.PI) / 2;
-    ctx.beginPath();
-    ctx.moveTo(hubX, hubY);
-    ctx.lineTo(hubX + Math.cos(a) * bladeLen, hubY + Math.sin(a) * bladeLen);
-    ctx.stroke();
-    // Blade sail (a small triangle trailing the arm).
-    ctx.fillStyle = mixHex('#e8dcc0', stage.haze, fade);
-    ctx.beginPath();
-    ctx.moveTo(hubX + Math.cos(a) * bladeLen * 0.55, hubY + Math.sin(a) * bladeLen * 0.55);
-    ctx.lineTo(hubX + Math.cos(a) * bladeLen, hubY + Math.sin(a) * bladeLen);
-    ctx.lineTo(hubX + Math.cos(a + 0.35) * bladeLen * 0.9, hubY + Math.sin(a + 0.35) * bladeLen * 0.9);
-    ctx.closePath();
-    ctx.fill();
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    beam(list, hubX, hubY, hubZ, hubX + dx * bladeLen, hubY + dy * bladeLen, hubZ, 0.09, bladeCol, TAG_CLEAN);
+    // Blade sail: a small triangle trailing the arm.
+    const dx2 = Math.cos(a + 0.35);
+    const dy2 = Math.sin(a + 0.35);
+    tri(list,
+      [hubX + dx * 1.87, hubY + dy * 1.87, hubZ],
+      [hubX + dx * 3.4, hubY + dy * 3.4, hubZ],
+      [hubX + dx2 * 3.06, hubY + dy2 * 3.06, hubZ],
+      [0, 0, -1], [0, 0, -1], [0, 0, -1], sailCol, sailCol, sailCol, TAG_CLEAN);
   }
-  ctx.fillStyle = mixHex('#6b4423', stage.haze, fade);
-  ctx.beginPath();
-  ctx.arc(hubX, hubY, Math.max(1.5, 0.16 * s), 0, Math.PI * 2);
-  ctx.fill();
+  sphere(list, hubX, hubY, hubZ, 0.16, 0.16, 0.16, hubCol, hubCol, 6, 8, TAG_CLEAN);
 }
 
 // Recycle scenery that fell behind the camera: push it far ahead again.
@@ -490,6 +538,7 @@ export function recycleScenery(scenery, turkeyZ, rng) {
 // Positions come from hashes (never flicker) and the fall is driven by
 // time, so a frozen staged screenshot is deterministic. Fourteen small
 // leaves, warm colours, never big enough to cover a label or the HUD.
+// (Canvas 2D, unchanged.)
 export function drawLeaves(ctx, cam, turkeyZ, time) {
   const cols = ['#d88a2e', '#c0392b', '#e8b13c', '#a8642a', '#d8a93c'];
   for (let i = 0; i < 14; i++) {

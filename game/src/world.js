@@ -3,6 +3,7 @@
 // knives, hay, fences, mud, laundry lines and a charging cow, while the farmer
 // closes in from behind. Three hearts; the farmer catching up ends the run.
 import { makeCamera, project, groundShadow, outlinedText, lightWash, sunShafts } from './render3d.js';
+import { createGL, newList, renderGL } from './gl3d.js';
 import { STAGES, stageAt, makeScenery, drawSky, drawGround, drawFences, drawTree, drawBarn, drawWindmill, drawLeaves, recycleScenery, roadCenterAt } from './scenery.js';
 import { drawTurkey, drawFarmer, drawCow, drawOven, drawKnife, drawHay, drawFenceBarrier, drawMud, drawLaundry, drawCorn, drawFeather, drawKnifeTelegraph, drawCowTelegraph, drawCook, drawCart, drawDust } from './sprites.js';
 import { makeAudio } from './audio.js';
@@ -485,30 +486,35 @@ export function makeGame(canvas) {
     const cam = makeCamera(W, H, roadCenterAt(game.turkeyZ - 7.5) + game.laneX * 0.55, 2.3 + game.jumpY * 0.3, game.turkeyZ - 7.5);
 
     drawSky(ctx, cam, st, game.time, scenery);
-    drawGround(ctx, cam, st, game.turkeyZ);
+    // WebGL environment (v4.9): ground, fences, trees, barns and windmills
+    // are built as smooth-shaded triangles and composited under the 2D
+    // characters. The depth buffer sorts the environment, so no painter's
+    // order is needed for it.
+    const gl = createGL(ctx, W, H);
+    const L = newList();
+    drawGround(L, cam, st, game.turkeyZ);
+    drawFences(L, cam, game.turkeyZ, st);
+    for (const t of scenery.trees) {
+      if (t.z > game.turkeyZ - 10 && t.z < game.turkeyZ + 130) drawTree(L, cam, t, st);
+    }
+    for (const b of scenery.barns) {
+      if (b.z > game.turkeyZ - 10 && b.z < game.turkeyZ + 135) drawBarn(L, cam, b, st);
+    }
+    for (const m of scenery.windmills) {
+      if (m.z > game.turkeyZ - 10 && m.z < game.turkeyZ + 135) drawWindmill(L, cam, m, st, game.time);
+    }
+    if (gl && gl.gl) {
+      const glCanvas = renderGL(gl, L, cam, st);
+      if (glCanvas) ctx.drawImage(glCanvas, 0, 0);
+    }
     // Warm directional wash + god-ray shafts from the sun, over the ground
     // but under the objects, so the light falls across the farm.
     lightWash(ctx, cam, st.sun.x, st.sun.glow);
     sunShafts(ctx, cam, st);
-    drawFences(ctx, cam, game.turkeyZ, st);
 
-    // Drawables far to near: trees, barns, windmills, then every object.
+    // Drawables far to near: every object (characters and props stay
+    // Canvas 2D, painted over the composited environment).
     const draws = [];
-    for (const t of scenery.trees) {
-      if (t.z > game.turkeyZ - 10 && t.z < game.turkeyZ + 130) {
-        draws.push({ z: t.z, fn: () => drawTree(ctx, cam, t, st) });
-      }
-    }
-    for (const b of scenery.barns) {
-      if (b.z > game.turkeyZ - 10 && b.z < game.turkeyZ + 135) {
-        draws.push({ z: b.z, fn: () => drawBarn(ctx, cam, b, st) });
-      }
-    }
-    for (const m of scenery.windmills) {
-      if (m.z > game.turkeyZ - 10 && m.z < game.turkeyZ + 135) {
-        draws.push({ z: m.z, fn: () => drawWindmill(ctx, cam, m, st, game.time) });
-      }
-    }
     for (const o of game.objects) {
       if (o.z < game.turkeyZ - 12 || o.z > game.turkeyZ + 125) continue;
       if (o.taken || o.state === 'gone') continue;

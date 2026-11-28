@@ -586,7 +586,7 @@ export function makeGame(canvas) {
     else {
       drawHud();
       if (game.screen === 'caught') drawEnd('CAUGHT BY THE FARMER!', '#c0392b', game.endReason);
-      if (game.screen === 'escaped') drawEnd('ESCAPED!', '#2e7d32', game.endReason);
+      if (game.screen === 'escaped') drawEnd('ESCAPED!', '#43a047', game.endReason); // leaf green (user order v4.14), same family as the title subtitle
     }
   }
 
@@ -734,7 +734,7 @@ export function makeGame(canvas) {
     ctx.fill();
     ctx.stroke();
     outlinedText(ctx, '🦃 GOBBLE DASH 3D', W / 2, y0 + 62, 52, '#c0392b');
-    outlinedText(ctx, 'Farmyard Escape', W / 2, y0 + 116, 26, '#a93226'); // darker red than the title #c0392b: same family, clear hierarchy on the cream card
+    outlinedText(ctx, 'Farmyard Escape', W / 2, y0 + 116, 26, '#43a047'); // leaf green (user order v4.14): fresh, readable on the cream card, distinct from the red title above
     ctx.fillStyle = '#3a2a1a';
     ctx.font = '400 17px "Noto Sans", sans-serif';
     ctx.textAlign = 'center';

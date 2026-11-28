@@ -893,11 +893,19 @@ export function makeGame(canvas) {
       // "!" x~401, HOT! x~537, MOO! x~607. NO laundry here — a fourth label
       // in the y 290-320 band collides with one of the other three (v4.3
       // lesson), and the cow shot already carries DUCK! + MOO! together.
-      // NO falling knife either: the cook's raised knife + "!" IS the knife
-      // telegraph, and a falling blade crowded the cow's side.
+      // v4.10: the cook is BIGGER (x=-4.8, z=564 — ~113 px tall, was ~70 px
+      // at x=-5.3, z=571; probe /tmp/v410-layout.mjs) and a FALLING KNIFE
+      // hangs in the air in the cook's sweep lane (x=-2.4, z=564, y=2.2,
+      // state 'fall'): handle (423,312), blade top ~261, blade x 413-432 —
+      // clear of the windmill (screen x~440-510) by 8 px, clear of HOT!
+      // (534,310) and of the turkey fan (x 679-807). Cycle 1 had the knife
+      // at y=3.0, z=566 — its blade (x 448-464) sat dead on the windmill
+      // tower/blades; lowered + moved closer, it now reads as a blade
+      // falling onto the road, not part of the windmill.
       game.jumpY = 1.0;
       game.objects.push({ kind: 'oven', x: -1.2, z: 568, state: 'live', hit: false, dodged: false });
-      game.objects.push({ kind: 'cook', side: -1, x: -5.3, z: 571, state: 'warn', t: 0, hit: false, dodged: false });
+      game.objects.push({ kind: 'cook', side: -1, x: -4.8, z: 564, state: 'warn', t: 0, hit: false, dodged: false });
+      game.objects.push({ kind: 'knife', x: -2.4, z: 564, y: 2.2, state: 'fall', t: 0, hit: false, dodged: false });
       game.objects.push({ kind: 'cow', x: 1.2, z: 585, dir: -1, state: 'cross', t: 0.8, legPhase: 2.2, hit: false, dodged: false });
       game.objects.push({ kind: 'corn', x: 0.6, z: 566, taken: false });
       game.objects.push({ kind: 'corn', x: 0.6, z: 570, taken: false });

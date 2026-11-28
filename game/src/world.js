@@ -5,7 +5,7 @@
 import { makeCamera, project, groundShadow, outlinedText, lightWash, sunShafts } from './render3d.js';
 import { createGL, newList, renderGL } from './gl3d.js';
 import { STAGES, stageAt, makeScenery, drawSky, drawGround, drawFences, drawTree, drawBarn, drawWindmill, drawLeaves, recycleScenery, roadCenterAt } from './scenery.js';
-import { drawTurkey, drawFarmer, drawCow, drawOven, drawKnife, drawHay, drawFenceBarrier, drawMud, drawLaundry, drawCorn, drawFeather, drawKnifeTelegraph, drawCowTelegraph, drawCook, drawCart, drawDust } from './sprites.js';
+import { drawTurkey, drawTurkeyFront, drawFarmer, drawCow, drawOven, drawKnife, drawHay, drawFenceBarrier, drawMud, drawLaundry, drawCorn, drawFeather, drawKnifeTelegraph, drawCowTelegraph, drawCook, drawCart, drawDust } from './sprites.js';
 import { makeAudio } from './audio.js';
 import { mulberry32, makeDeck, clamp } from './rng.js';
 
@@ -759,6 +759,15 @@ export function makeGame(canvas) {
     ctx.font = '13px Georgia, serif';
     ctx.fillText('Press ENTER or tap START', W / 2, by + bh + 22);
     game.titleButton = { x: bx, y: by, w: bw, h: bh };
+    // v4.11: the turkey FACING the camera, as the title mascot. It stands
+    // on the road at the card's bottom-right corner (centre x=1010, feet
+    // y=688, scale 100: fan top y~478, head y 524-576, body y 566-686).
+    // Only the fan's left tips (x 923-960, y 478-565) overlap the card,
+    // over its empty bottom-right corner — no text, button or border label
+    // is covered. Drawn after the card so it stays bright against the
+    // dimmed background; it is part of the live title screen too, not a
+    // screenshot-only prop.
+    drawTurkeyFront(ctx, 1010, 688, 100);
   }
 
   function drawEnd(title, color, reason) {

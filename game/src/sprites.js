@@ -155,6 +155,174 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
   ctx.restore();
 }
 
+// ---------------------------------------------------------------- turkey, front view
+
+// The turkey FACING the camera, drawn in screen space (cx, feetY) at scale
+// s — the title-screen mascot. From the front the tail fan spreads behind
+// the body like a display, the head sits on top with eyes, beak, snood and
+// wattle, and the plump chest faces the viewer. Pure paths, no time or
+// randomness, so the title shot stays byte-identical between renders.
+export function drawTurkeyFront(ctx, cx, feetY, s) {
+  // Soft ground shadow under the feet.
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(cx, feetY + 0.05 * s, 0.55 * s, 0.10 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tail fan: 7 feathers fanning upward behind the body. Dark backing
+  // first, then each feather as a tapered stroke with a dark tip and a
+  // gold eye-spot, so the fan reads even where it overlaps the body.
+  const fanCx = cx;
+  const fanCy = feetY - 1.15 * s;
+  const fanR = 0.95 * s;
+  ctx.fillStyle = '#5e3d1e';
+  ctx.beginPath();
+  ctx.moveTo(fanCx, fanCy);
+  ctx.arc(fanCx, fanCy, fanR * 0.98, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.closePath();
+  ctx.fill();
+  for (let i = 0; i < 7; i++) {
+    const t = (i / 6) * 2 - 1; // -1..1
+    const ang = -Math.PI / 2 + t * 1.15;
+    const tx = fanCx + Math.cos(ang) * fanR;
+    const ty = fanCy + Math.sin(ang) * fanR;
+    ctx.strokeStyle = i % 2 === 0 ? '#8a5a2b' : '#a06a33';
+    ctx.lineWidth = Math.max(2, 0.13 * s);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(fanCx, fanCy + 0.15 * s);
+    ctx.quadraticCurveTo(fanCx + t * fanR * 0.35, fanCy - fanR * 0.45, tx, ty);
+    ctx.stroke();
+    ctx.fillStyle = i % 2 === 0 ? '#6b4423' : '#7d5228';
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, 0.10 * s, 0.17 * s, ang + Math.PI / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d8b25a';
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, 0.045 * s, 0.09 * s, ang + Math.PI / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Legs: orange, planted under the body.
+  ctx.strokeStyle = '#e8913a';
+  ctx.lineWidth = Math.max(2, 0.06 * s);
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + side * 0.16 * s, feetY - 0.12 * s);
+    ctx.lineTo(cx + side * 0.18 * s, feetY - 0.02 * s);
+    ctx.stroke();
+    ctx.fillStyle = '#e8913a';
+    ctx.beginPath();
+    ctx.ellipse(cx + side * 0.18 * s, feetY, 0.08 * s, 0.05 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Body: plump chest facing the viewer — dark belly, warm mid, sunlit top.
+  const bodyCx = cx;
+  const bodyCy = feetY - 0.62 * s;
+  const bodyRx = 0.52 * s;
+  const bodyRy = 0.60 * s;
+  ctx.fillStyle = '#6b4423';
+  ctx.beginPath();
+  ctx.ellipse(bodyCx, bodyCy + bodyRy * 0.5, bodyRx * 0.78, bodyRy * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8a5a2b';
+  ctx.beginPath();
+  ctx.ellipse(bodyCx, bodyCy, bodyRx, bodyRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#a06a33';
+  ctx.beginPath();
+  ctx.ellipse(bodyCx, bodyCy - bodyRy * 0.2, bodyRx * 0.72, bodyRy * 0.62, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c08a4a';
+  ctx.beginPath();
+  ctx.ellipse(bodyCx, bodyCy - bodyRy * 0.35, bodyRx * 0.5, bodyRy * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Sun-side rim light on the right flank.
+  ctx.fillStyle = 'rgba(255,214,140,0.5)';
+  ctx.beginPath();
+  ctx.ellipse(bodyCx + bodyRx * 0.62, bodyCy - bodyRy * 0.05, 0.10 * s, bodyRy * 0.55, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Wings at the sides, with feather lines.
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = '#7d5228';
+    ctx.beginPath();
+    ctx.ellipse(bodyCx + side * bodyRx * 0.95, bodyCy + bodyRy * 0.08, 0.15 * s, 0.28 * s, side * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#5e3d1e';
+    ctx.lineWidth = Math.max(1, 0.025 * s);
+    for (let f = 0; f < 3; f++) {
+      ctx.beginPath();
+      ctx.moveTo(bodyCx + side * (bodyRx * 0.82 + f * 0.04 * s), bodyCy - bodyRy * 0.08 + f * 0.13 * s);
+      ctx.lineTo(bodyCx + side * (bodyRx * 1.02 + f * 0.04 * s), bodyCy + bodyRy * 0.05 + f * 0.13 * s);
+      ctx.stroke();
+    }
+  }
+
+  // Neck + head: the face that gives the game its character.
+  const headCx = cx;
+  const headCy = feetY - 1.38 * s;
+  const headR = 0.26 * s;
+  ctx.fillStyle = '#8a5a2b';
+  ctx.beginPath();
+  ctx.moveTo(headCx - 0.12 * s, bodyCy - bodyRy * 0.7);
+  ctx.lineTo(headCx - 0.10 * s, headCy + headR * 0.6);
+  ctx.lineTo(headCx + 0.10 * s, headCy + headR * 0.6);
+  ctx.lineTo(headCx + 0.12 * s, bodyCy - bodyRy * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  // Head skin: reddish, like a real turkey's bare head.
+  ctx.fillStyle = '#b5542e';
+  ctx.beginPath();
+  ctx.arc(headCx, headCy, headR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c96a3a';
+  ctx.beginPath();
+  ctx.arc(headCx - headR * 0.2, headCy - headR * 0.25, headR * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  // Eyes: white with black pupils + glint, looking at the camera.
+  for (const side of [-1, 1]) {
+    const ex = headCx + side * 0.11 * s;
+    const ey = headCy - 0.05 * s;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 0.065 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1a1a1a';
+    ctx.beginPath();
+    ctx.arc(ex, ey + 0.01 * s, 0.033 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(ex - 0.012 * s, ey - 0.012 * s, 0.012 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Snood: small red bump on the forehead, drawn BEFORE the beak so only
+  // its top peeks above the beak base — in cycle 1 it draped over the whole
+  // beak and merged with the wattle into one red stripe down the face.
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath();
+  ctx.ellipse(headCx + 0.035 * s, headCy + 0.02 * s, 0.028 * s, 0.06 * s, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  // Beak: wide orange-yellow triangle, drawn over the snood's lower half
+  // so the yellow reads at a glance; its tip stops just above the wattle.
+  ctx.fillStyle = '#f2a93b';
+  ctx.beginPath();
+  ctx.moveTo(headCx - 0.10 * s, headCy + 0.05 * s);
+  ctx.lineTo(headCx + 0.10 * s, headCy + 0.05 * s);
+  ctx.lineTo(headCx, headCy + 0.23 * s);
+  ctx.closePath();
+  ctx.fill();
+  // Wattle: red teardrop under the beak, shifted left and down so it stays
+  // a separate shape from the snood and the beak tip.
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath();
+  ctx.ellipse(headCx - 0.05 * s, headCy + 0.31 * s, 0.045 * s, 0.075 * s, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 // ---------------------------------------------------------------- farmer
 
 // The farmer chases from behind the camera: as his proximity grows, his straw

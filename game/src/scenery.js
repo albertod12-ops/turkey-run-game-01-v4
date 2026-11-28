@@ -260,12 +260,13 @@ export function drawGround(ctx, cam, stage, turkeyZ) {
       const fx = c + (fp > 0.84 ? 1 : -1) * (ROAD_HALF + 3 + hash1(Math.floor(z / step) + 131) * 18);
       groundQuad(ctx, cam, fx - 0.9, fx + 0.9, z0 + 0.6, z0 + 3.0, 0.004, mixHex(stage.field, '#2e5d23', 0.18));
     }
-    // Lane dashes on the two lane borders — light tan earth, never white:
-    // the user asked for a brown dirt road, so the markings stay in the
-    // brown family while still reading as lane markers.
+    // Lane dashes on the two lane borders — earth brown, clearly darker
+    // than the road surface so they read as BROWN lane markers, never
+    // white/cream: v4.7's pale '#e8c98f' still read as white in the render
+    // (user, 28 Nov 10:48 WIB), so v4.8 goes darker, '#7a4a1f'.
     if (band) {
-      groundQuad(ctx, cam, c - 1.28, c - 1.12, z0, z1, 0.01, '#e8c98f');
-      groundQuad(ctx, cam, c + 1.12, c + 1.28, z0, z1, 0.01, '#e8c98f');
+      groundQuad(ctx, cam, c - 1.28, c - 1.12, z0, z1, 0.01, '#7a4a1f');
+      groundQuad(ctx, cam, c + 1.12, c + 1.28, z0, z1, 0.01, '#7a4a1f');
     }
     // Road edge lines, drawn per band so they follow the bends — dark
     // brown, the outer border of the dirt road.

@@ -655,46 +655,46 @@ export function makeGame(canvas) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffd23b';
-    ctx.font = 'bold 24px Georgia, serif';
+    ctx.font = '900 24px "Noto Sans", sans-serif';
     ctx.fillText('GOBBLE DASH 3D', 16, 20);
     ctx.fillStyle = '#f5e9c8';
-    ctx.font = 'bold 13px Georgia, serif';
+    ctx.font = '700 13px "Noto Sans", sans-serif';
     ctx.fillText('· ' + st.name, 16, 46);
     // Score + distance.
     ctx.fillStyle = '#ffd23b';
-    ctx.font = 'bold 19px Georgia, serif';
+    ctx.font = '900 19px "Noto Sans", sans-serif';
     ctx.fillText('SCORE ' + Math.floor(game.score), 240, 20);
     ctx.fillStyle = '#f5e9c8';
-    ctx.font = '15px Georgia, serif';
+    ctx.font = '400 15px "Noto Sans", sans-serif';
     ctx.fillText('DIST ' + Math.floor(game.distance) + ' / ' + GOAL + ' m', 240, 46);
     // Hearts.
-    ctx.font = '24px Georgia, serif';
+    ctx.font = '700 24px "Noto Sans", sans-serif';
     let hearts = '';
     for (let i = 0; i < 3; i++) hearts += i < game.hearts ? '♥' : '♡';
     ctx.fillStyle = '#ff5b5b';
     ctx.fillText(hearts, 470, 32);
     // Farmer bar.
     ctx.fillStyle = '#f5e9c8';
-    ctx.font = 'bold 12px Georgia, serif';
+    ctx.font = '800 12px "Noto Sans", sans-serif';
     ctx.fillText('FARMER', 580, 16);
     bar(580, 26, 190, 12, game.farmer / 100, game.farmer > 70 ? '#ff3b30' : game.farmer > 45 ? '#ff9500' : '#7ed957');
     if (game.farmer > 70) {
       ctx.fillStyle = '#ff3b30';
-      ctx.font = 'bold 12px Georgia, serif';
+      ctx.font = '900 12px "Noto Sans", sans-serif';
       ctx.fillText('TOO CLOSE!', 580, 52);
     }
     // Stamina bar.
     ctx.fillStyle = '#f5e9c8';
-    ctx.font = 'bold 12px Georgia, serif';
+    ctx.font = '800 12px "Noto Sans", sans-serif';
     ctx.fillText('SPRINT', 800, 16);
     bar(800, 26, 150, 12, game.stamina / 100, '#4fc3f7');
     ctx.fillStyle = '#f5e9c8';
-    ctx.font = '12px Georgia, serif';
+    ctx.font = '700 12px "Noto Sans", sans-serif';
     ctx.fillText(game.sprinting ? 'SPRINTING!' : 'SHIFT = sprint', 800, 52);
     // Controls hint.
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd23b';
-    ctx.font = '13px Georgia, serif';
+    ctx.font = '700 13px "Noto Sans", sans-serif';
     ctx.fillText('A/D belok · SPACE lompat · S slide', W - 16, 20);
     ctx.fillStyle = '#f5e9c8';
     ctx.fillText('SHIFT sprint · M suara', W - 16, 44);
@@ -736,12 +736,12 @@ export function makeGame(canvas) {
     outlinedText(ctx, '🦃 GOBBLE DASH 3D', W / 2, y0 + 62, 52, '#c0392b');
     outlinedText(ctx, 'Farmyard Escape', W / 2, y0 + 116, 26, '#7d5228');
     ctx.fillStyle = '#3a2a1a';
-    ctx.font = '17px Georgia, serif';
+    ctx.font = '400 17px "Noto Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Thanksgiving is coming. The farmer is behind you.', W / 2, y0 + 158);
     ctx.fillText('Run 1500 m from the farmyard to the kitchen — dodge the oven', W / 2, y0 + 184);
     ctx.fillText('and the carving knife, and do NOT get carved.', W / 2, y0 + 210);
-    ctx.font = 'bold 15px Georgia, serif';
+    ctx.font = '700 15px "Noto Sans", sans-serif';
     ctx.fillStyle = '#7d5228';
     ctx.fillText('A / D steer left-right  ·  SPACE / W jump  ·  S slide under lines', W / 2, y0 + 248);
     ctx.fillText('SHIFT sprint  ·  🌽 corn = speed boost  ·  🐄 cow charges — one hit hurts!', W / 2, y0 + 274);
@@ -756,7 +756,7 @@ export function makeGame(canvas) {
     ctx.fill();
     outlinedText(ctx, '▶  START RUN', W / 2, by + bh / 2 + 1, 24, '#fff');
     ctx.fillStyle = '#7d5228';
-    ctx.font = '13px Georgia, serif';
+    ctx.font = '400 13px "Noto Sans", sans-serif';
     ctx.fillText('Press ENTER or tap START', W / 2, by + bh + 22);
     game.titleButton = { x: bx, y: by, w: bw, h: bh };
     // v4.11: the turkey FACING the camera, as the title mascot. It stands
@@ -783,20 +783,20 @@ export function makeGame(canvas) {
     roundRect(x0, y0, cw, ch, 14);
     ctx.fill();
     ctx.stroke();
-    outlinedText(ctx, title, W / 2, y0 + 64, 46, color);
+    outlinedText(ctx, title, W / 2, y0 + 64, 54, color);
     ctx.fillStyle = '#3a2a1a';
-    ctx.font = '17px Georgia, serif';
+    ctx.font = '400 17px "Noto Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(reason, W / 2, y0 + 116);
     const s = game.endStats || {};
-    ctx.font = 'bold 19px Georgia, serif';
+    ctx.font = '700 19px "Noto Sans", sans-serif';
     ctx.fillStyle = '#7d5228';
     ctx.fillText(
       `SCORE ${s.score || 0}   DIST ${s.distance || 0} m   TIME ${Math.floor((s.time || 0) / 60)}:${String(Math.floor((s.time || 0) % 60)).padStart(2, '0')}   LIVES ${s.hearts || 0}`,
       W / 2,
       y0 + 162,
     );
-    ctx.font = '16px Georgia, serif';
+    ctx.font = '700 16px "Noto Sans", sans-serif';
     ctx.fillText(
       `Jumps ${s.jumps || 0} · Slides ${s.slides || 0} · Corn ${s.corn || 0} · Feathers ${s.feathers || 0}`,
       W / 2,
@@ -809,7 +809,7 @@ export function makeGame(canvas) {
     );
     outlinedText(ctx, 'PRESS SPACE TO RUN AGAIN', W / 2, y0 + 268, 24, '#c0392b');
     ctx.fillStyle = '#7d5228';
-    ctx.font = '14px Georgia, serif';
+    ctx.font = '400 14px "Noto Sans", sans-serif';
     ctx.fillText('1500 m to freedom — the farmer is still sharpening his knife.', W / 2, y0 + 312);
   }
 

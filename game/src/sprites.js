@@ -41,7 +41,10 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
   const fanR = (sliding ? 0.45 : 0.85) * s;
   const fanCx = base.sx;
   const fanCy = bodyCy - bodyRy * 0.4;
-  ctx.fillStyle = '#5e3d1e';
+  const fanGrad = ctx.createLinearGradient(fanCx - fanR, 0, fanCx + fanR, 0);
+  fanGrad.addColorStop(0, '#5e3d1e');
+  fanGrad.addColorStop(1, '#7d5228');
+  ctx.fillStyle = fanGrad;
   ctx.beginPath();
   ctx.ellipse(fanCx, fanCy - fanR * 0.15, fanR * 0.82, fanR * 0.62, 0, Math.PI, 0);
   ctx.fill();
@@ -68,9 +71,12 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
     ctx.fill();
   }
 
-  // Wings at the sides, with feather lines and a shaded edge.
+  // Wings at the sides, graded top-to-bottom, with feather lines and a shaded edge.
   for (const side of [-1, 1]) {
-    ctx.fillStyle = '#7d5228';
+    const wingGrad = ctx.createLinearGradient(0, bodyCy - bodyRy * 0.2, 0, bodyCy + bodyRy * 0.4);
+    wingGrad.addColorStop(0, '#8a5a2b');
+    wingGrad.addColorStop(1, '#5e3d1e');
+    ctx.fillStyle = wingGrad;
     ctx.beginPath();
     ctx.ellipse(base.sx + side * bodyRx * 0.95, bodyCy + bodyRy * 0.1, 0.16 * s, 0.3 * s, side * 0.35, 0, Math.PI * 2);
     ctx.fill();
@@ -89,7 +95,13 @@ export function drawTurkey(ctx, cam, x, z, jumpY, legPhase, sliding, sprinting, 
   ctx.beginPath();
   ctx.ellipse(base.sx, bodyCy + bodyRy * 0.55, bodyRx * 0.75, bodyRy * 0.35, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#8a5a2b';
+  // Body gradient: sunlit top fading to dark belly, so the bird reads as
+  // a rounded volume instead of a flat brown blob.
+  const bodyGrad = ctx.createLinearGradient(0, bodyCy - bodyRy, 0, bodyCy + bodyRy);
+  bodyGrad.addColorStop(0, '#b57e42');
+  bodyGrad.addColorStop(0.5, '#8a5a2b');
+  bodyGrad.addColorStop(1, '#5e3d1e');
+  ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   ctx.ellipse(base.sx, bodyCy, bodyRx, bodyRy, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -175,7 +187,10 @@ export function drawTurkeyFront(ctx, cx, feetY, s) {
   const fanCx = cx;
   const fanCy = feetY - 1.15 * s;
   const fanR = 0.95 * s;
-  ctx.fillStyle = '#5e3d1e';
+  const fanGradF = ctx.createLinearGradient(fanCx - fanR, 0, fanCx + fanR, 0);
+  fanGradF.addColorStop(0, '#5e3d1e');
+  fanGradF.addColorStop(1, '#7d5228');
+  ctx.fillStyle = fanGradF;
   ctx.beginPath();
   ctx.moveTo(fanCx, fanCy);
   ctx.arc(fanCx, fanCy, fanR * 0.98, Math.PI * 1.08, Math.PI * 1.92);
@@ -227,7 +242,11 @@ export function drawTurkeyFront(ctx, cx, feetY, s) {
   ctx.beginPath();
   ctx.ellipse(bodyCx, bodyCy + bodyRy * 0.5, bodyRx * 0.78, bodyRy * 0.4, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#8a5a2b';
+  const chestGrad = ctx.createLinearGradient(0, bodyCy - bodyRy, 0, bodyCy + bodyRy);
+  chestGrad.addColorStop(0, '#b57e42');
+  chestGrad.addColorStop(0.5, '#8a5a2b');
+  chestGrad.addColorStop(1, '#5e3d1e');
+  ctx.fillStyle = chestGrad;
   ctx.beginPath();
   ctx.ellipse(bodyCx, bodyCy, bodyRx, bodyRy, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -455,8 +474,13 @@ export function drawCow(ctx, cam, x, z, dir, legPhase, shade = { dx: -0.5, dz: -
     ctx.lineTo(lx + swing, base.sy);
     ctx.stroke();
   }
-  // Body.
-  ctx.fillStyle = '#f5f0e6';
+  // Body: vertical gradient (bright top to warm-grey belly) so the white
+  // body reads as a rounded volume, not one flat blob.
+  const cowGrad = ctx.createLinearGradient(0, bodyY - 0.62 * s, 0, bodyY + 0.62 * s);
+  cowGrad.addColorStop(0, '#ffffff');
+  cowGrad.addColorStop(0.6, '#f5f0e6');
+  cowGrad.addColorStop(1, '#e2d9c6');
+  ctx.fillStyle = cowGrad;
   ctx.beginPath();
   ctx.ellipse(base.sx, bodyY, 1.05 * s, 0.62 * s, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -479,7 +503,10 @@ export function drawCow(ctx, cam, x, z, dir, legPhase, shade = { dx: -0.5, dz: -
   ctx.fill();
   // Head, facing the walking direction.
   const hx = base.sx + dir * 1.15 * s;
-  ctx.fillStyle = '#f5f0e6';
+  const headGrad = ctx.createLinearGradient(0, bodyY - 0.55 * s, 0, bodyY + 0.05 * s);
+  headGrad.addColorStop(0, '#ffffff');
+  headGrad.addColorStop(1, '#e9dfd0');
+  ctx.fillStyle = headGrad;
   ctx.beginPath();
   ctx.ellipse(hx, bodyY - 0.25 * s, 0.34 * s, 0.3 * s, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -541,12 +568,18 @@ export function drawCook(ctx, cam, x, z, state, t, side, time, shade = { dx: -0.
     ctx.lineTo(sx + off * s, sy - 0.05 * s);
     ctx.stroke();
   }
-  // Body: dark shirt + white apron.
-  ctx.fillStyle = '#3a3f4a';
+  // Body: dark shirt + white apron, both graded so the cook is not flat.
+  const shirtGrad = ctx.createLinearGradient(0, sy - 1.37 * s, 0, sy - 0.73 * s);
+  shirtGrad.addColorStop(0, '#4b5261');
+  shirtGrad.addColorStop(1, '#2b2f38');
+  ctx.fillStyle = shirtGrad;
   ctx.beginPath();
   ctx.ellipse(sx, sy - 1.05 * s, 0.3 * s, 0.32 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#f5f0e6';
+  const apronGrad = ctx.createLinearGradient(0, sy - 1.28 * s, 0, sy - 0.76 * s);
+  apronGrad.addColorStop(0, '#ffffff');
+  apronGrad.addColorStop(1, '#dcd4c2');
+  ctx.fillStyle = apronGrad;
   ctx.beginPath();
   ctx.ellipse(sx + dir * 0.08 * s, sy - 1.02 * s, 0.2 * s, 0.26 * s, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -554,6 +587,12 @@ export function drawCook(ctx, cam, x, z, state, t, side, time, shade = { dx: -0.
   ctx.fillStyle = '#e8b88a';
   ctx.beginPath();
   ctx.arc(sx, sy - 1.5 * s, 0.19 * s, 0, Math.PI * 2);
+  ctx.fill();
+  // Soft shade on the side away from the sun, so the face is not a flat disc.
+  const faceShade = shade.dx < 0 ? -1 : 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.beginPath();
+  ctx.ellipse(sx + faceShade * 0.08 * s, sy - 1.48 * s, 0.1 * s, 0.16 * s, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
@@ -721,7 +760,7 @@ export function drawOven(ctx, cam, x, z, time, scale = 1, shade = { dx: -0.5, dz
   }
   // "HOT!" label, high above the oven so it clears nearer obstacles.
   const top = project(cam, x, 2.1 * sc, z);
-  if (top) outlinedText(ctx, 'HOT!', top.sx, top.sy, Math.max(12, 0.32 * top.s), '#ff6b35');
+  if (top) outlinedText(ctx, 'HOT!', top.sx, top.sy, Math.max(13, 0.36 * top.s), '#ff6b35');
 }
 
 // A carving knife: falling blade with a handle, or stuck upright in the dirt.
@@ -872,7 +911,7 @@ export function drawLaundry(ctx, cam, laneX, z, time) {
     worldLine(ctx, cam, laneX + cl.dx - cl.w / 2 + sway, 1.45 - cl.h + 0.06, z, laneX + cl.dx + cl.w / 2 + sway, 1.45 - cl.h + 0.06, z, 0.04, 'rgba(0,0,0,0.18)');
   }
   const top = project(cam, laneX, 1.85, z);
-  if (top) outlinedText(ctx, 'DUCK!', top.sx, top.sy, Math.max(12, 0.3 * top.s), '#ffd23b');
+  if (top) outlinedText(ctx, 'DUCK!', top.sx - 0.3 * top.s, top.sy, Math.max(13, 0.38 * top.s), '#ffd23b');
 }
 
 // ---------------------------------------------------------------- collectibles

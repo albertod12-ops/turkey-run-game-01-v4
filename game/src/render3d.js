@@ -282,11 +282,12 @@ export function sunShafts(ctx, cam, stage) {
 }
 
 // Screen-space text with a dark outline, readable over any background.
-export function outlinedText(ctx, text, x, y, size, color, align = 'center', weight = 'bold') {
-  ctx.font = `${weight} ${size}px Georgia, 'Times New Roman', serif`;
+export function outlinedText(ctx, text, x, y, size, color, align = 'center', weight = '900') {
+  ctx.font = `${weight} ${size}px "Noto Sans", "DejaVu Sans", sans-serif`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.lineWidth = Math.max(2, size / 7);
+  ctx.lineJoin = 'round'; // round joins: no miter spikes above letter apexes
   ctx.strokeStyle = 'rgba(40,20,5,0.85)';
   ctx.strokeText(text, x, y);
   ctx.fillStyle = color;
